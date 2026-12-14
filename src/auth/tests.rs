@@ -92,15 +92,24 @@ async fn enroll(app: &Router, user: &str) -> (String, String, Value, totp_rs::TO
     (cookie, code, body["recovery_codes"].clone(), totp)
 }
 
-#[tokio::test]
-#[ignore = "requires the isolated ITOMS development PostgreSQL and its password"]
-async fn auth_workflows() {
-    let options = PgConnectOptions::new()
+pub(super) fn test_db_options() -> PgConnectOptions {
+    let port = std::env::var("ITOMS_TEST_PG_PORT")
+        .expect("Run node tests/tickets/run.mjs for an isolated PostgreSQL database")
+        .parse::<u16>()
+        .expect("Invalid test database port");
+    assert!(port > 1024 && port != 55432, "Use a disposable test port");
+    PgConnectOptions::new()
         .host("127.0.0.1")
-        .port(55432)
+        .port(port)
         .username("itoms_dev")
         .database("itoms_dev")
-        .password(&crate::dev_password().unwrap());
+        .password(&std::env::var("ITOMS_TEST_PG_PASSWORD").expect("Missing test database password"))
+}
+
+#[tokio::test]
+#[ignore = "requires the disposable PostgreSQL provisioned by node tests/tickets/run.mjs"]
+async fn auth_workflows() {
+    let options = test_db_options();
     let base = PgPool::connect_with(options.clone()).await.unwrap();
     let schema = format!("auth_test_{}", hex::encode(crypto::random::<8>()));
     sqlx::query(&format!("CREATE SCHEMA {schema}"))

@@ -1,5 +1,34 @@
 # Project status
 
+## Public repository publication policy
+
+Agent-only instructions, skills and kickoff prompts are now local-only. The ignore rules cover nested agent artifacts, and the publication policy requires reviewing staged files and complete outgoing commit snapshots. Application code, requirements, architecture, installation guides and tests continue to be version-controlled. Company data remains separate from source.
+
+The retained Foundation A, Foundation B and Ticket Management snapshots exclude the former agent-only files. Existing copies in clones, forks or caches may outlive a Git history rewrite.
+
+## Ticket regression verification, 2026-12-14
+
+Added a disposable PostgreSQL runner, focused Rust regressions, controlled Vue UI checks, and a live Chrome journey with genuine MFA, audit verification and completion evidence. After the two fixes, all 24 leaf tests passed with zero failures and zero skips. Formatting, Clippy, lint, type checking and builds passed. Chrome passed the live lifecycle, download integrity, keyboard navigation and light/dark reflow at 375, 768 and 1440 px. Transformed ticket JavaScript coverage was 92.9% of measured code units. The installed Rust GNU toolchain lacks the coverage profiler runtime.
+
+Successful account provisioning now refreshes eligible assignees during the session. Pagination uses the last applied filter snapshot. Both focused tests reproduced the original failures and then passed with their assertions unchanged. The runner removed the isolated test data and volume. The Foundation B milestone was preserved.
+
+Ticket Management is accepted for development. Production deployment remains pending. Public-source preparation generalized internal references and preserved the Foundation A, Foundation B and Ticket Management milestones. Source and operational data must remain separate for every module. See [test commands, coverage matrix and reproduction steps](TICKET_TESTING.md).
+
+The next roadmap milestone is Daily Operations (tasks, projects, calendar, dashboard and workspace expansion). It has not started.
+
+## Ticket Management, 2026-12-14
+
+Implemented shared quick and standard tickets, unique `IT-000001` references, classification, requester and department, a fixed category list, up to two assignees, priority calculation and audited overrides, lifecycle validation, optional manual asset references, comments and work updates, activity history, and authenticated attachments. The Vue shell provides responsive list, search, filter, sort, pagination, creation and detail views. Quick tickets start Resolved with P4 by default and can be expanded and reopened on the same record.
+
+Backend authorization reuses verified IT accounts and the origin check. Core edits use optimistic versions and transactional history and audit. Work updates and resolution events preserve actor attribution independently of assignments. The test verifies that two contributing actors still produce one eligible ticket outcome and that a cancelled ticket produces none. No reporting endpoints were added.
+
+- Rust format, strict Clippy, locked build and all 4 tests passed. PostgreSQL coverage included invalid inputs, the restricted runtime role, priority, lifecycle, search and pagination, parallel edit conflicts, contributions, audit, protected downloads, and the 25 MiB attachment boundary.
+- Frontend format, lint, type checking, production build and both Node tests passed. Live Chrome using actual signed-in test accounts verified quick creation and reopening, standard pending and resolution, joint assignment, priority override, conflict recovery, work and comments, file upload and byte-for-byte download, search and empty states. Keyboard focus and navigation passed. Light and dark layouts passed overflow checks at 375, 768 and 1440 px.
+
+Categories are fixed for this slice. Binary attachments live in PostgreSQL for transactional persistence, with a provisional allowlist and content checks. Retention, scanning and production storage policy remain open.
+
+Daily Operations remains the next approved roadmap milestone.
+
 ## Foundation B completion review, 2026-12-14
 
 - Confirmed that the API used the development database owner, expired-session cleanup ran under an account lock and the login throttle distinguished existing names from unknown ones. The API now connects only as the restricted runtime role. Migration and bootstrap commands retain owner credentials. Cleanup acquires expired rows in bounded batches outside account transactions. Login applies the same attempt policy to existing and unknown names.
@@ -9,7 +38,7 @@
 
 The development login limits are shared within the instance, so sustained traffic can still delay another login for a minute. Account recovery requires a password and a surviving authenticator or recovery code. Total credential loss requires a separately approved operational recovery process. Verify HTTPS and operational key custody during deployment.
 
-Foundation B is recommended for development acceptance. Review the uncommitted changes and results before continuing to the next roadmap slice.
+Foundation B was accepted and checkpointed locally.
 
 ## Foundation B authentication, 2026-12-14
 
@@ -17,7 +46,7 @@ Implemented local accounts, one-time interactive administrator bootstrap, equal 
 
 - Rust formatting, strict Clippy and locked build passed with the existing GNU setup. Rust tests passed 3/3, including the migration and auth workflow against a fresh synthetic PostgreSQL schema. Verified concurrent bootstrap and recovery-code use, TOTP enrollment and replay rejection, missing and foreign origin rejection, administrator parity, operator denial, logout, password change, throttling and audit protection.
 - Frontend formatting, lint, type checking and build passed. Node tests passed 2/2. Headless Chrome passed form workflows at 375 and 1440 CSS pixels using stubbed responses. The PostgreSQL integration suite exercised the real Axum routes separately.
-- Foundation B dependencies are locked. Migration and provisioning commands are documented in README. Only Foundation A was committed.
+- Foundation B dependencies are locked. Migration and provisioning commands are documented in README.
 
 The initial verification used separate browser and backend coverage. A failed initial test run left a synthetic schema for inspection.
 

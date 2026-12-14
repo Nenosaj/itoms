@@ -182,7 +182,138 @@ paths:
         '403': { description: Missing administrator role or browser origin rejected }
         '409': { description: Username already exists }
         '429': { description: Rate limit reached }
+  /api/tickets:
+    get:
+      summary: Search and filter tickets as authenticated IT staff
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TicketStatus' } }
+        - { name: kind, in: query, schema: { type: string, enum: [incident, service_request] } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: priority, in: query, schema: { type: integer, minimum: 1, maximum: 4 } }
+        - { name: assignee, in: query, schema: { type: integer, format: int64 } }
+        - { name: sort, in: query, schema: { type: string, enum: [updated, newest, oldest, priority], default: updated } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        '200': { description: Page with up to 25 items and a has_next flag }
+        '401': { description: Authenticated session required }
+    post:
+      summary: Create an open standard ticket or a resolved quick ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TicketFields'
+                - type: object
+                  required: [quick]
+                  properties:
+                    quick: { type: boolean }
+      responses:
+        '201': { description: Created ticket with its reference, history and attachments }
+        '400': { description: Invalid ticket details }
+        '401': { description: Authenticated session required }
+        '403': { description: Browser origin rejected }
+  /api/tickets/options:
+    get:
+      summary: List supported categories and eligible IT staff accounts
+      responses:
+        '200': { description: Categories and assignee choices }
+        '401': { description: Authenticated session required }
+  /api/tickets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TicketId'
+    get:
+      summary: Read a ticket, its activity and its attachment metadata
+      responses:
+        '200': { description: Ticket details }
+        '401': { description: Authenticated session required }
+        '404': { description: Ticket not found }
+    put:
+      summary: Update editable fields, assignments and status with the current version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TicketFields'
+                - type: object
+                  required: [version, status]
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    status: { $ref: '#/components/schemas/TicketStatus' }
+      responses:
+        '200': { description: Updated ticket details }
+        '400': { description: Invalid details or status transition }
+        '401': { description: Authenticated session required }
+        '403': { description: Browser origin rejected }
+        '404': { description: Ticket not found }
+        '409': { description: Ticket version changed }
+  /api/tickets/{id}/updates:
+    parameters:
+      - $ref: '#/components/parameters/TicketId'
+    post:
+      summary: Append an attributed comment or work update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, note]
+              properties:
+                kind: { type: string, enum: [comment, work_update] }
+                note: { type: string, maxLength: 4000 }
+      responses:
+        '200': { description: Updated ticket details }
+        '400': { description: Invalid update }
+        '401': { description: Authenticated session required }
+        '403': { description: Browser origin rejected }
+        '404': { description: Ticket not found }
+  /api/tickets/{id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/TicketId'
+    post:
+      summary: Upload up to 25 MiB of evidence as a raw binary body
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string, maxLength: 120 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: Ticket details with uploaded attachment metadata }
+        '400': { description: Unsupported filename or file content }
+        '401': { description: Authenticated session required }
+        '403': { description: Browser origin rejected }
+        '404': { description: Ticket not found }
+        '413': { description: File too large }
+        '503': { description: Attachment transfers busy }
+  /api/tickets/{id}/attachments/{attachment}:
+    parameters:
+      - $ref: '#/components/parameters/TicketId'
+      - { name: attachment, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Download an authorized attachment from its ticket
+      responses:
+        '200':
+          description: Download with a Content-Disposition attachment header
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { description: Authenticated session required }
+        '404': { description: No attachment with this ID on the ticket }
+        '503': { description: Attachment transfers busy }
 components:
+  parameters:
+    TicketId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
   requestBodies:
     Credentials:
       required: true
@@ -195,6 +326,31 @@ components:
               username: { type: string }
               password: { type: string, format: password }
   schemas:
+    TicketFields:
+      type: object
+      required: [title, description, kind, requester, department, category]
+      properties:
+        title: { type: string, maxLength: 160 }
+        description: { type: string, maxLength: 8000 }
+        kind: { type: string, enum: [incident, service_request] }
+        requester: { type: string, maxLength: 120 }
+        department: { type: string, maxLength: 120 }
+        category: { type: string }
+        asset_reference: { type: string, maxLength: 300, nullable: true }
+        impact: { type: integer, minimum: 1, maximum: 3, nullable: true }
+        urgency: { type: integer, minimum: 1, maximum: 3, nullable: true }
+        priority_override: { type: integer, minimum: 1, maximum: 4, nullable: true }
+        override_reason: { type: string, maxLength: 1000, nullable: true }
+        pending_reason: { type: string, maxLength: 1000, nullable: true }
+        resolution_notes: { type: string, maxLength: 4000, nullable: true }
+        assignee_ids:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: integer, format: int64 }
+    TicketStatus:
+      type: string
+      enum: [open, in_progress, pending, resolved, closed, reopened, cancelled]
     Probe:
       type: object
       required: [status]

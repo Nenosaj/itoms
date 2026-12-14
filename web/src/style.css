@@ -16,6 +16,37 @@ body {
   @apply bg-background text-foreground antialiased;
 }
 
+.tickets label {
+  @apply block text-sm font-medium;
+}
+.tickets label.flex {
+  @apply flex;
+}
+.tickets input:not([type="checkbox"]),
+.tickets select,
+.tickets textarea {
+  @apply border-line bg-background text-foreground mt-1 block w-full min-w-0 rounded-md border px-3 py-2;
+}
+.tickets :is(input, select, textarea, summary):focus-visible {
+  @apply outline-2 outline-offset-2 outline-teal-500;
+}
+.ticket-panel {
+  @apply border-line bg-card rounded-xl border p-4 sm:p-5;
+}
+.ticket-primary,
+.ticket-secondary {
+  @apply inline-flex items-center rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50;
+}
+.ticket-primary {
+  @apply bg-teal-800 text-white hover:bg-teal-900;
+}
+.ticket-secondary {
+  @apply border-line bg-card text-foreground hover:bg-background border;
+}
+.ticket-link {
+  @apply underline decoration-teal-500 underline-offset-4;
+}
+
 button:focus-visible,
 a:focus-visible {
   @apply outline-2 outline-offset-4 outline-teal-500;

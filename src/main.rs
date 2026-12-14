@@ -1,5 +1,6 @@
 mod auth;
 mod health;
+mod tickets;
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::{env, io, time::Duration};

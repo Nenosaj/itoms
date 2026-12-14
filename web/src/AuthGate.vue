@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 
 type Profile = { username: string; role: "admin" | "operator" };
+const emit = defineEmits<{ accountCreated: [] }>();
 const profile = ref<Profile | null>(null);
 const step = ref<"loading" | "login" | "mfa" | "account">("loading");
 const busy = ref(false);
@@ -175,6 +176,7 @@ const createAccount = () =>
     };
     peerPassword.value = "";
     await request("users", input);
+    emit("accountCreated");
     notice.value =
       "Account created. The recipient will enroll MFA at first sign-in.";
     peer.value = "";

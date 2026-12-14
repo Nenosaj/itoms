@@ -1,0 +1,9 @@
+{
+  "name": "itoms-browser-test-tools",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "otpauth": "9.6.0",
+    "playwright-core": "1.66.0"
+  }
+}

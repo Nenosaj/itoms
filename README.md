@@ -1,6 +1,6 @@
 ﻿# ITOMS
 
-ITOMS provides a local development shell with individual accounts, MFA and two public service probes. The 16 business modules are planned. See [OpenAPI](docs/openapi.yaml) for the current endpoints. Use synthetic data only.
+ITOMS provides local accounts, MFA, ticket management and two public service probes. See [OpenAPI](docs/openapi.yaml) for the current endpoints. Use synthetic data only.
 
 ## First run in PowerShell
 
@@ -46,6 +46,8 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$(rustc --print sysroot)\lib\r
 ```
 
 ## Start the development stack
+
+The examples use the neutral project name for new development environments. To keep using an existing isolated Compose environment, substitute its current project name consistently in these commands. Keep operational data and credentials outside the source checkout and review outgoing Git history before publishing.
 
 Run from the root each session. The API ignores DATABASE_URL and uses only loopback port 55432, user and database itoms_dev. The bootstrap role is a development-only PostgreSQL administrator. The named volume itoms-dev_pgdata persists across container restarts.
 
@@ -105,7 +107,17 @@ npm.cmd --prefix web test
 npm.cmd --prefix web run build
 ```
 
-With the isolated database running and `ITOMS_DEV_PASSWORD` set, run `cargo test --locked -- --include-ignored` to exercise authentication against a fresh synthetic PostgreSQL schema. The workflow test removes its schema on success. A failed test may leave an `auth_test_*` schema for inspection.
+Run `node tests/tickets/run.mjs rust` to exercise authentication and tickets against disposable PostgreSQL. The runner creates and removes its own Docker Compose project, separate from the development stack.
+
+## Tickets
+
+Run the development migrations, sign in and open **Tickets**. Quick creation records completed work directly as Resolved and defaults to P4. Open the same ticket and select Reopened to expand its details. Standard creation starts Open and uses the impact and urgency matrix. Select at most two assignees. Use a work update to record a contribution. A comment or assignment by itself does not establish contribution credit.
+
+Open, In Progress, Pending and Reopened tickets can move into In Progress, Pending, Resolved or Cancelled. Resolved tickets can be closed or reopened. Closed or Cancelled tickets must be reopened before returning to an active workflow. Pending requires a reason and resolution requires notes. Priority overrides require justification. On an edit conflict, reload to review the latest version before reapplying changes.
+
+Authenticated IT staff can download ticket attachments. The current allowlist is PDF, PNG, JPEG, UTF-8 TXT, LOG and CSV. Files must be no larger than 25 MiB and are checked for supported signatures or text content. Attachments are stored in PostgreSQL alongside their metadata and changes to history. This keeps writes transactional at development scale. Production storage, retention and malware screening still need review. [OWASP file upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
+
+See [Ticket regression testing](docs/TICKET_TESTING.md) for the complete verification commands, test scope and acceptance evidence.
 
 Build runs vue-tsc before Vite. The Node tests work without npm installation. With the local API and database running, use a third terminal for live checks. The outage check temporarily stops only this development database.
 

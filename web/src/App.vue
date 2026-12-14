@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import AuthGate from "./AuthGate.vue";
 import StatusBadge from "./components/ui/StatusBadge.vue";
 import { check } from "./probes";
+import TicketsView from "./tickets/TicketsView.vue";
 
+const accountRevision = ref(0);
 const groups = {
   Overview: ["Dashboard", "My Workspace", "Calendar"],
-  Operations: ["Tickets", "Problems", "Changes", "Tasks", "Projects"],
+  Operations: ["Problems", "Changes", "Tasks", "Projects"],
   Governance: ["Preventive Maintenance", "Findings", "Risks"],
   Resources: ["Knowledge Base", "Application Hub"],
   Administration: ["Reports & Analytics", "Activity Logs", "Settings"],
@@ -15,6 +17,18 @@ const groups = {
 const checking = ref(true);
 const live = ref(false);
 const ready = ref(false);
+const locationHash = ref(window.location.hash);
+const main = ref<HTMLElement>();
+const showsTickets = computed(() =>
+  /^#tickets(?:\/|$)/.test(locationHash.value),
+);
+const ticketRoute = computed(() =>
+  locationHash.value.replace(/^#tickets\/?/, ""),
+);
+
+function navigate() {
+  locationHash.value = window.location.hash;
+}
 
 async function refresh() {
   checking.value = true;
@@ -24,12 +38,21 @@ async function refresh() {
   checking.value = false;
 }
 
-onMounted(refresh);
+onMounted(() => {
+  window.addEventListener("hashchange", navigate);
+  void refresh();
+});
+onUnmounted(() => window.removeEventListener("hashchange", navigate));
 </script>
 
 <template>
-  <AuthGate>
-    <a class="sr-only focus:not-sr-only" href="#overview">Skip to overview</a>
+  <AuthGate @account-created="accountRevision++">
+    <a
+      class="sr-only focus:not-sr-only"
+      href="#main-content"
+      @click.prevent="main?.focus()"
+      >Skip to main content</a
+    >
     <div class="flex min-h-screen flex-col md:flex-row">
       <aside
         class="flex flex-col bg-slate-950 px-6 py-5 text-slate-100 md:w-72 md:shrink-0"
@@ -45,9 +68,17 @@ onMounted(refresh);
         <nav aria-label="Application" class="mt-6 text-sm">
           <a
             href="#overview"
-            aria-current="page"
-            class="block rounded-md bg-teal-300/15 px-3 py-2 font-medium text-teal-200"
+            :aria-current="showsTickets ? undefined : 'page'"
+            class="block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="!showsTickets && 'bg-teal-300/15 text-teal-200'"
             >Development overview</a
+          >
+          <a
+            href="#tickets"
+            :aria-current="showsTickets ? 'page' : undefined"
+            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="showsTickets && 'bg-teal-300/15 text-teal-200'"
+            >Tickets</a
           >
           <details class="mt-4 md:hidden">
             <summary class="cursor-pointer py-2">Planned modules</summary>
@@ -73,15 +104,24 @@ onMounted(refresh);
           </div>
         </nav>
       </aside>
-      <main id="overview" tabindex="-1" class="flex-1 p-5 md:p-10 lg:p-14">
-        <div class="mx-auto max-w-4xl">
+      <main
+        id="main-content"
+        ref="main"
+        tabindex="-1"
+        class="min-w-0 flex-1 p-5 md:p-10 lg:p-14"
+      >
+        <TicketsView
+          v-if="showsTickets"
+          :route="ticketRoute"
+          :account-revision="accountRevision"
+        />
+        <div v-else class="mx-auto max-w-4xl">
           <p class="text-muted text-xs font-semibold tracking-widest uppercase">
             Foundation A / Local development
           </p>
           <h1 class="mt-3 text-3xl font-bold tracking-tight">
             Development overview
           </h1>
-          <p class="text-muted mt-2">All business modules are planned.</p>
           <section class="border-line bg-card mt-8 rounded-xl border shadow-sm">
             <header
               class="flex flex-wrap items-center justify-between gap-3 p-5"

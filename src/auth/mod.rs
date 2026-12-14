@@ -1,6 +1,9 @@
 mod crypto;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "../tickets/tests.rs"]
+mod ticket_tests;
 
 use axum::{
     Json, Router,
@@ -68,8 +71,8 @@ impl IntoResponse for Error {
     }
 }
 
-struct Auth {
-    pool: PgPool,
+pub(crate) struct Auth {
+    pub(crate) pool: PgPool,
     key: [u8; 32],
     origin: String,
     secure: bool,
@@ -117,12 +120,41 @@ fn routes(auth: Arc<Auth>) -> Router {
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/password", post(password))
         .route("/api/auth/users", post(create_user))
+        .merge(crate::tickets::routes())
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn_with_state(
             auth.clone(),
             browser_boundary,
         ))
         .with_state(auth)
+}
+
+pub(crate) struct Staff {
+    pub(crate) id: i64,
+    token: Vec<u8>,
+}
+
+impl axum::extract::FromRequestParts<Arc<Auth>> for Staff {
+    type Rejection = Error;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        auth: &Arc<Auth>,
+    ) -> Result<Self> {
+        let token = active_token(auth, &parts.headers)?;
+        let (id, _, role) = principal(&mut *auth.pool.acquire().await?, &token).await?;
+        if !matches!(role.as_str(), "admin" | "operator") {
+            return Err(Error::Forbidden);
+        }
+        Ok(Self { id, token })
+    }
+}
+
+impl Staff {
+    pub(crate) async fn recheck(&self, conn: &mut PgConnection) -> Result<()> {
+        principal(conn, &self.token).await?;
+        Ok(())
+    }
 }
 
 async fn browser_boundary(State(auth): State<Arc<Auth>>, req: Request, next: Next) -> Response {

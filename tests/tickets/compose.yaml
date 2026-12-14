@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_USER: itoms_dev
+      POSTGRES_DB: itoms_dev
+      POSTGRES_PASSWORD: ${ITOMS_TEST_PG_PASSWORD:?Set by the test runner}
+    ports:
+      - "127.0.0.1::5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "itoms_dev", "-d", "itoms_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata: {}
