@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: ITOMS development probes
+  title: ITOMS development API
   version: 0.1.0
 paths:
   /api/health:
@@ -27,7 +27,173 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Probe' }
               example: { status: unavailable }
+  /api/auth/login:
+    post:
+      summary: Verify a password and issue a five-minute MFA challenge
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '200':
+          description: Sets a pending session cookie. Enrollment key is present only for a new authenticator.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enrollment_key]
+                properties:
+                  enrollment_key: { type: string, nullable: true }
+        '401': { description: Credentials rejected }
+        '403': { description: Browser origin rejected }
+        '429': { description: Rate limit reached }
+  /api/auth/mfa:
+    post:
+      summary: Verify a factor and exchange the challenge for a signed-in session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+                recovery: { type: boolean, default: false }
+                replacement_code:
+                  type: string
+                  description: A code from the replacement authenticator after starting a reset.
+      responses:
+        '200':
+          description: Sets the authenticated session cookie. Codes are returned at enrollment or after a successful reset.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recovery_codes]
+                properties:
+                  recovery_codes:
+                    type: array
+                    items: { type: string }
+        '401': { description: Challenge or code rejected }
+        '403': { description: Browser origin rejected }
+        '409': { description: Final recovery code is reserved for a verified authenticator reset }
+        '429': { description: Rate limit reached }
+  /api/auth/mfa/reset:
+    post:
+      summary: Prepare a replacement authenticator using a pending password challenge
+      responses:
+        '200':
+          description: Replacement key. The existing factor and sessions remain valid until reset confirmation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enrollment_key]
+                properties:
+                  enrollment_key: { type: string }
+        '401': { description: No eligible pending password challenge }
+        '403': { description: Browser origin rejected }
+        '429': { description: Rate limit reached }
+  /api/auth/recovery-codes:
+    post:
+      summary: Replace all recovery codes using the account password and a fresh authenticator code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password: { type: string, format: password }
+                code: { type: string }
+      responses:
+        '200':
+          description: Replacement recovery codes. Previous codes are invalidated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recovery_codes]
+                properties:
+                  recovery_codes:
+                    type: array
+                    items: { type: string }
+        '401': { description: Session, password, or authenticator code rejected }
+        '403': { description: Browser origin rejected }
+        '429': { description: Rate limit reached }
+  /api/auth/session:
+    get:
+      summary: Read the current authenticated account
+      responses:
+        '200':
+          description: Current account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, role]
+                properties:
+                  username: { type: string }
+                  role: { type: string, enum: [admin, operator] }
+        '401': { description: No authenticated session }
+  /api/auth/logout:
+    post:
+      summary: Revoke the current session or MFA challenge
+      responses:
+        '204': { description: Cookie cleared }
+        '403': { description: Browser origin rejected }
+  /api/auth/password:
+    post:
+      summary: Change the current password and revoke every session for this account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password, minLength: 15 }
+      responses:
+        '204': { description: Password changed and cookie cleared }
+        '400': { description: Invalid new password }
+        '401': { description: Session or current password rejected }
+        '403': { description: Browser origin rejected }
+        '429': { description: Rate limit reached }
+  /api/auth/users:
+    post:
+      summary: Provision an account as an administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, role]
+              properties:
+                username: { type: string, minLength: 3, maxLength: 64 }
+                password: { type: string, format: password, minLength: 15 }
+                role: { type: string, enum: [admin, operator] }
+      responses:
+        '201': { description: Account created }
+        '400': { description: Invalid account details }
+        '401': { description: No authenticated session }
+        '403': { description: Missing administrator role or browser origin rejected }
+        '409': { description: Username already exists }
+        '429': { description: Rate limit reached }
 components:
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [username, password]
+            properties:
+              username: { type: string }
+              password: { type: string, format: password }
   schemas:
     Probe:
       type: object

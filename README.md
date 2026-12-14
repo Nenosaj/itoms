@@ -1,6 +1,6 @@
 ﻿# ITOMS
 
-Foundation A is a local development shell. Only the two public probes in [OpenAPI](docs/openapi.yaml) are implemented. All 16 business modules are labels. There are no accounts, business records, migrations or production deployment. Use synthetic data only.
+ITOMS provides a local development shell with individual accounts, MFA and two public service probes. The 16 business modules are planned. See [OpenAPI](docs/openapi.yaml) for the current endpoints. Use synthetic data only.
 
 ## First run in PowerShell
 
@@ -57,10 +57,39 @@ docker compose -p itoms-dev up -d --wait db
 if ($LASTEXITCODE) { throw 'ITOMS database startup failed' }
 docker compose -p itoms-dev exec -T db psql -U itoms_dev -d itoms_dev -c 'SELECT current_database(), current_user, 1;'
 if ($LASTEXITCODE) { throw 'ITOMS database check failed' }
+```
+
+Use the database owner terminal for migrations and first-account provisioning. Migrations create the restricted `itoms_runtime` role with login initially disabled.
+
+```powershell
+cargo run --locked -- migrate
+docker compose -p itoms-dev exec db psql -U itoms_dev -d itoms_dev
+```
+
+At the psql prompt, run `\password itoms_runtime` and enter a separate strong password. Run `ALTER ROLE itoms_runtime LOGIN;` and exit with `\q`. Store the runtime password in the ignored `.env.runtime` file as a single line. Run first-account provisioning from the owner terminal.
+
+```powershell
+cargo run --locked -- bootstrap-admin first-admin
+```
+
+Generate the MFA encryption key once. Retain it with access separate from database backups. Losing it makes existing authenticator secrets unreadable. Run the API in a separate terminal with runtime credentials and the MFA key.
+
+```powershell
+node -e "require('node:fs').writeFileSync('.env.auth-key',require('node:crypto').randomBytes(32).toString('hex'),{flag:'wx'})"
+Remove-Item Env:ITOMS_DEV_PASSWORD -ErrorAction SilentlyContinue
+$env:ITOMS_RUNTIME_PASSWORD = (Get-Content -LiteralPath .env.runtime -Raw).Trim()
+$env:ITOMS_AUTH_KEY = (Get-Content -LiteralPath .env.auth-key -Raw).Trim()
+$env:ITOMS_AUTH_ORIGIN = 'http://127.0.0.1:5173'
 cargo run --locked
 ```
 
-In another terminal run `npm.cmd --prefix web run dev` and open http://127.0.0.1:5173. Vite proxies /api to Axum on 127.0.0.1:38180. Health returns 200 independently of PostgreSQL. Readiness runs SELECT 1 with a three-second deadline and returns 200 or a generic 503. The shell refreshes on load and on demand.
+The migration command is safe to repeat. Run the bootstrap command only on first setup. It prompts for a password without echo and succeeds only while the account table is empty. Use at least 15 characters. The first administrator enrolls an authenticator at sign-in and saves the one-time recovery codes. Under **Account security**, either administrator can create another administrator with equal authority. Have the recipient enter their initial password privately or share an initial password through a secure channel, and let the recipient enroll MFA. Changing a password revokes all existing sessions, including pending MFA challenges.
+
+Under **Account security**, replace recovery codes with the account password and a fresh authenticator code. Saving the replacement set invalidates all prior codes. To replace an authenticator, sign in with the account password and choose **Reset authenticator** at the MFA prompt. Confirm a code from the replacement authenticator and prove possession of the previous authenticator or a saved recovery code. The completed reset rotates all recovery codes and revokes earlier sessions. Use the final recovery code in this reset flow. A normal sign-in keeps that code available so an interrupted recovery cannot spend it. Recovery requires a current factor or a saved code. Account deletion, disablement and role changes are outside this foundation.
+
+In another terminal run `npm.cmd --prefix web run dev` and open http://127.0.0.1:5173. Vite proxies /api to Axum on 127.0.0.1:38180. The API accepts state-changing auth requests only from the configured browser origin. The local HTTP origin uses a development cookie. An HTTPS origin uses a Secure, HttpOnly, SameSite=Strict host cookie.
+
+Health returns 200 independently of PostgreSQL. Readiness runs SELECT 1 with a three-second deadline and returns 200 or a generic 503.
 
 ## Verify
 
@@ -75,6 +104,8 @@ npm.cmd --prefix web run typecheck
 npm.cmd --prefix web test
 npm.cmd --prefix web run build
 ```
+
+With the isolated database running and `ITOMS_DEV_PASSWORD` set, run `cargo test --locked -- --include-ignored` to exercise authentication against a fresh synthetic PostgreSQL schema. The workflow test removes its schema on success. A failed test may leave an `auth_test_*` schema for inspection.
 
 Build runs vue-tsc before Vite. The Node tests work without npm installation. With the local API and database running, use a third terminal for live checks. The outage check temporarily stops only this development database.
 
