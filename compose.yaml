@@ -1,0 +1,24 @@
+name: itoms-dev
+services:
+  db:
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_USER: itoms_dev
+      POSTGRES_DB: itoms_dev
+      POSTGRES_PASSWORD: ${ITOMS_DEV_PASSWORD:?Set ITOMS_DEV_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:55432:5432"
+    networks: [database]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "itoms_dev", "-d", "itoms_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+networks:
+  database:
+    driver: bridge
+volumes:
+  pgdata: {}

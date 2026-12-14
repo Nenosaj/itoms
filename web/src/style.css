@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: light-dark(#f5f7fa, #101820);
+  --color-card: light-dark(white, #192531);
+  --color-foreground: light-dark(#15283c, #edf3fa);
+  --color-muted: light-dark(#536478, #aabacc);
+  --color-line: light-dark(#dae2ea, #354654);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  @apply bg-background text-foreground antialiased;
+}
+
+button:focus-visible,
+a:focus-visible {
+  @apply outline-2 outline-offset-4 outline-teal-500;
+}

@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: ITOMS development probes
+  version: 0.1.0
+paths:
+  /api/health:
+    get:
+      responses:
+        '200':
+          description: Process is live
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Probe' }
+              example: { status: ok }
+  /api/ready:
+    get:
+      responses:
+        '200':
+          description: PostgreSQL query succeeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Probe' }
+              example: { status: ready }
+        '503':
+          description: PostgreSQL unavailable or timed out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Probe' }
+              example: { status: unavailable }
+components:
+  schemas:
+    Probe:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, ready, unavailable]
