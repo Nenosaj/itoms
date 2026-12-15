@@ -1,6 +1,6 @@
 ﻿# ITOMS
 
-ITOMS provides local accounts, MFA, ticket management and two public service probes. See [OpenAPI](docs/openapi.yaml) for the current endpoints. Use synthetic data only.
+ITOMS provides local accounts, MFA, ticket management, standalone tasks and two public service probes. See [OpenAPI](docs/openapi.yaml) for the current endpoints. Use synthetic data only.
 
 ## First run in PowerShell
 
@@ -118,6 +118,12 @@ Open, In Progress, Pending and Reopened tickets can move into In Progress, Pendi
 Authenticated IT staff can download ticket attachments. The current allowlist is PDF, PNG, JPEG, UTF-8 TXT, LOG and CSV. Files must be no larger than 25 MiB and are checked for supported signatures or text content. Attachments are stored in PostgreSQL alongside their metadata and changes to history. This keeps writes transactional at development scale. Production storage, retention and malware screening still need review. [OWASP file upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
 
 See [Ticket regression testing](docs/TICKET_TESTING.md) for the complete verification commands, test scope and acceptance evidence.
+
+## Standalone tasks
+
+After applying the development migrations, sign in and open **Tasks**. Create an Open task, select a manual priority and optionally add a deadline or up to two assignees. Switch between **List** and **Kanban** for the same results. Use **Edit task** to update the fields, complete or reopen the task, or cancel it with a reason. Cancelled tasks remain in history.
+
+See the [Standalone Task Management guide](docs/TASK_TESTING.md) for the lifecycle, API, and regression coverage.
 
 Build runs vue-tsc before Vite. The Node tests work without npm installation. With the local API and database running, use a third terminal for live checks. The outage check temporarily stops only this development database.
 

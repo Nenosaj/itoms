@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 type Profile = { username: string; role: "admin" | "operator" };
 const emit = defineEmits<{ accountCreated: [] }>();
@@ -23,6 +23,9 @@ const newPassword = ref("");
 const peer = ref("");
 const peerPassword = ref("");
 const peerRole = ref<Profile["role"]>("admin");
+const showApplication = computed(
+  () => step.value === "account" && !recoveryCodes.value.length,
+);
 
 async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch("/api/auth/" + path, {
@@ -184,7 +187,10 @@ const createAccount = () =>
 </script>
 
 <template>
-  <section class="border-line bg-card border-b px-5 py-6">
+  <component
+    :is="showApplication ? 'section' : 'main'"
+    class="border-line bg-card border-b px-5 py-6"
+  >
     <div class="mx-auto max-w-4xl space-y-4">
       <h1 v-if="step !== 'account'" class="text-xl font-bold">ITOMS</h1>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -200,6 +206,8 @@ const createAccount = () =>
         <label
           >Username
           <input
+            id="sign-in-username"
+            name="username"
             v-model="username"
             autocomplete="username"
             required
@@ -208,6 +216,8 @@ const createAccount = () =>
         <label
           >Password
           <input
+            id="sign-in-password"
+            name="password"
             v-model="password"
             type="password"
             autocomplete="current-password"
@@ -413,8 +423,8 @@ const createAccount = () =>
         </details>
       </section>
     </div>
-  </section>
-  <slot v-if="step === 'account' && !recoveryCodes.length" />
+  </component>
+  <slot v-if="showApplication" />
 </template>
 
 <style scoped>

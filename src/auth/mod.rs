@@ -1,5 +1,8 @@
 mod crypto;
 #[cfg(test)]
+#[path = "../tasks/integration.rs"]
+mod task_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 #[path = "../tickets/tests.rs"]
@@ -121,6 +124,7 @@ fn routes(auth: Arc<Auth>) -> Router {
         .route("/api/auth/password", post(password))
         .route("/api/auth/users", post(create_user))
         .merge(crate::tickets::routes())
+        .merge(crate::tasks::routes())
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn_with_state(
             auth.clone(),

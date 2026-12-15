@@ -1,5 +1,6 @@
 mod auth;
 mod health;
+mod tasks;
 mod tickets;
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};

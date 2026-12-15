@@ -10,7 +10,9 @@ async fn ticket_browser_live() {
         let password = hex::encode(crypto::random::<24>());
         bootstrap(&db.owner, "browser-review-admin", password.clone()).await.unwrap();
         sqlx::query("INSERT INTO auth_users(username,password_hash,role)
-                     SELECT 'browser-peer-admin',password_hash,'admin' FROM auth_users
+                     SELECT fixture.name,password_hash,'admin' FROM auth_users
+                     CROSS JOIN (VALUES ('browser-peer-admin'), ('browser-task-author'),
+                                        ('browser-task-peer'), ('browser-task-history')) AS fixture(name)
                      WHERE username='browser-review-admin'")
             .execute(&db.owner).await.unwrap();
         let front = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

@@ -307,6 +307,110 @@ paths:
         '401': { description: Authenticated session required }
         '404': { description: No attachment with this ID on the ticket }
         '503': { description: Attachment transfers busy }
+  /api/tasks:
+    get:
+      summary: List standalone tasks with one dataset for List and Kanban
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TaskStatus' } }
+        - { name: priority, in: query, schema: { $ref: '#/components/schemas/TaskPriority' } }
+        - name: assignee
+          in: query
+          description: A positive staff ID or the literal unassigned
+          schema: { type: string }
+        - { name: overdue, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        '200':
+          description: Page of up to 25 tasks ordered by last update, with a distinct completion count across the applied filters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, has_next, completed_count]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TaskSummary' }
+                  page: { type: integer }
+                  has_next: { type: boolean }
+                  completed_count: { type: integer, minimum: 0 }
+        '400': { description: Invalid filter }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role required }
+    post:
+      summary: Create an Open standalone task as the session actor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskFields' }
+      responses:
+        '201':
+          description: Created task and its history
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetail' }
+        '400': { description: Invalid task fields or assignees }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '422': { description: Invalid JSON field type or enum value }
+  /api/tasks/options:
+    get:
+      summary: Read eligible staff accounts
+      responses:
+        '200':
+          description: Eligible assignees sorted by username
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assignees]
+                properties:
+                  assignees:
+                    type: array
+                    items: { $ref: '#/components/schemas/TaskAssignee' }
+        '401': { description: Authenticated MFA session required }
+  /api/tasks/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Read a task and actor-attributed history, including cancelled records
+      responses:
+        '200':
+          description: Task details and allowed edit statuses including the current status where applicable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetail' }
+        '401': { description: Authenticated MFA session required }
+        '404': { description: No such task }
+    put:
+      summary: Edit a task or change its status with the current version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TaskFields'
+                - type: object
+                  required: [version, status]
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    status: { $ref: '#/components/schemas/TaskStatus' }
+                    cancellation_reason: { type: string, maxLength: 1000, nullable: true }
+      responses:
+        '200':
+          description: Updated task and history
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetail' }
+        '400': { description: Invalid fields, assignees, cancellation reason, or status transition }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '404': { description: No such task }
+        '409': { description: Stale version. Reload before saving. }
+        '422': { description: Invalid JSON field type or enum value }
 components:
   parameters:
     TicketId:
@@ -326,6 +430,78 @@ components:
               username: { type: string }
               password: { type: string, format: password }
   schemas:
+    TaskStatus:
+      type: string
+      enum: [open, in_progress, on_hold, done, cancelled]
+    TaskPriority:
+      type: string
+      enum: [low, medium, high, urgent]
+    TaskAssignee:
+      type: object
+      required: [id, username]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+    TaskFields:
+      type: object
+      required: [title, priority]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, maxLength: 8000, default: '' }
+        priority: { $ref: '#/components/schemas/TaskPriority' }
+        deadline: { type: string, format: date, nullable: true, description: All-day Asia/Manila date }
+        assignee_ids:
+          type: array
+          default: []
+          maxItems: 2
+          uniqueItems: true
+          items: { type: integer, format: int64 }
+    TaskSummary:
+      type: object
+      required: [id, version, title, priority, status, overdue, assignees, creator, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        version: { type: integer }
+        title: { type: string }
+        priority: { $ref: '#/components/schemas/TaskPriority' }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        deadline: { type: string, format: date, nullable: true }
+        overdue: { type: boolean }
+        assignees:
+          type: array
+          items: { $ref: '#/components/schemas/TaskAssignee' }
+        created_by: { type: integer, format: int64 }
+        creator: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        completed_by: { type: integer, format: int64, nullable: true }
+        completer: { type: string, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        cancellation_reason: { type: string, nullable: true }
+    TaskDetail:
+      allOf:
+        - $ref: '#/components/schemas/TaskSummary'
+        - type: object
+          required: [description, allowed_statuses, activity]
+          properties:
+            description: { type: string }
+            allowed_statuses:
+              type: array
+              items: { $ref: '#/components/schemas/TaskStatus' }
+            activity:
+              type: array
+              items:
+                type: object
+                required: [id, actor, actor_id, occurred_at, event, snapshot]
+                properties:
+                  id: { type: integer, format: int64 }
+                  task_id: { type: integer, format: int64 }
+                  actor: { type: string }
+                  actor_id: { type: integer, format: int64 }
+                  occurred_at: { type: string, format: date-time }
+                  event: { type: string, enum: [created, edited, status_changed, completed, reopened, cancelled] }
+                  previous_status: { type: string, nullable: true }
+                  snapshot: { type: object, description: Stored task data after the event including assignees }
     TicketFields:
       type: object
       required: [title, description, kind, requester, department, category]

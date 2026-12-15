@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import {
+  taskBrowserWorkflow,
+  taskExpandedHistoryReflow,
+} from "./tasks-browser-scenario.mjs";
+import {
   button,
   checkReflow,
   enroll,
@@ -36,6 +40,22 @@ after(async () => {
   await browser?.close();
   await frontend?.close();
 });
+
+test(
+  "standalone task lifecycle and shared list and Kanban",
+  { timeout: 95_000 },
+  async () => {
+    await taskBrowserWorkflow(browser, frontend.origin, password);
+  },
+);
+
+test(
+  "expanded task history wraps long descriptions at mobile widths",
+  { timeout: 30_000 },
+  async () => {
+    await taskExpandedHistoryReflow(browser, frontend.origin, password);
+  },
+);
 
 async function record(page, route, note, kind = "work_update") {
   await label(page, "Update type").selectOption(kind);

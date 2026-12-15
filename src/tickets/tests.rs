@@ -10,11 +10,11 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 #[path = "regression_tests.rs"]
-mod regression;
+pub(super) mod regression;
 
 const ORIGIN: &str = "http://127.0.0.1:5173";
 
-async fn send(
+pub(super) async fn send(
     app: &Router,
     method: &str,
     path: &str,
@@ -44,7 +44,7 @@ async fn send(
     )
 }
 
-async fn json_call(
+pub(super) async fn json_call(
     app: &Router,
     method: &str,
     path: &str,
@@ -66,7 +66,7 @@ async fn json_call(
     )
 }
 
-async fn fixture(pool: &PgPool, name: &str) -> (i64, String) {
+pub(super) async fn fixture(pool: &PgPool, name: &str) -> (i64, String) {
     let id: i64 = sqlx::query_scalar("INSERT INTO auth_users(username, password_hash, role) VALUES ($1, 'synthetic', 'admin') RETURNING id")
         .bind(name).fetch_one(pool).await.unwrap();
     let token = hex::encode(super::crypto::random::<32>());

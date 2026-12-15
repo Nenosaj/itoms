@@ -1,5 +1,51 @@
 # Project status
 
+## Development browser smoke, 2026-12-15
+
+The isolated sign-in page passed live browser checks for control interaction, keyboard focus, accessibility tree inspection, and layout at 375, 768 and 1440 CSS pixels. Both API probes returned 200. Existing probe tests and live probe tests each passed 2/2.
+
+The smoke reproduced a missing favicon, two sign-in fields without an `id` or `name`, and a missing main landmark. The corrective review below records the fixes. Authenticated flows were outside this smoke.
+
+## Daily Operations Slice 1 — Standalone Tasks, 2026-12-15
+
+Implemented standalone task creation, editing, actor-attributed history, unassigned or individual and joint assignment, independent manual priorities, all-day Asia/Manila deadlines, and derived overdue state. The backend enforces explicit transitions, requires a reason for cancellation, and preserves completion history on reopen. Cancelled tasks remain readable. List and Kanban share the same filtered records and a distinct count of Done tasks. No individual performance credit is inferred from assignment.
+
+Migration `0005_tasks.sql` adds task, assignment and history tables with restricted runtime grants and transactional audit. The protected task API retains the existing admin and operator permissions, session actor and browser-origin checks. Version checks protect concurrent edits. No dependencies were added.
+
+The full isolated regression suite passed **31 tests, 0 failed, 0 skipped**, including a Ticket-schema upgrade and live Chrome verification of tasks and tickets. Format, strict Clippy, lint, type checking and both builds passed. Used a separate build target after the running development executable blocked the default target. No production or existing development data was migrated during verification.
+
+The [task guide](TASK_TESTING.md) documents the transition matrix, API and implementation-stage verification.
+
+### Independent development acceptance review, 2026-12-15
+
+**Not Ready.** At 375 CSS px, opening a task history snapshot containing a valid 4,000-character unbroken description causes horizontal overflow in both themes. List, Kanban and the create form fit at 375, 768 and 1440 px. Task saves lose focus when the form is removed. Chrome also flags task fields without an `id` or `name`. The three known sign-in defects were reproduced separately and their local tests were preserved.
+
+The final isolated runner executed 33 leaf tests with **32 passed, 1 failed and 0 skipped**. The failure is the new expanded-history reflow regression. The independent baseline passed 31/31, including the live Ticket audit assertions. The final run passed the full Task HTTP transition matrix, completion history and attribution, audit rollback, Manila midnight, filters and pagination, the Ticket-schema upgrade, and the existing Ticket cases. Formatting, strict Clippy, frontend lint and type checking, and both builds passed. The final browser wrapper exited before its follow-up Ticket database assertions because of the reflow failure. Authenticated Chrome DevTools checks used synthetic fixtures against the disposable backend. The test environments were removed.
+
+The review called for correcting task history reflow and the keyboard and form-field findings, then rerunning acceptance.
+
+A clean, locked offline Windows GNU build passed in an ignored alternate target directory after the sandbox denied `dlltool`. The reviewed changes and local checkpoint snapshots contained no identified credentials, operational data or tracked AI artifacts. Existing services were outside the test environment.
+
+### Slice 1 UI corrections, 2026-12-15
+
+Task history wraps long snapshot values and preserves their full text. Successful task creation and editing focus the task heading. Task form controls, including each assignee checkbox, have stable identifiers. The application serves a favicon, and the sign-in page has a main landmark and stable username and password identifiers.
+
+The original history regression passed with its assertion intact. Added checks cover focus after both saves, stable task form identifiers, and full history values. Chrome DevTools verified keyboard create and edit, accessible form labels, the sign-in landmark and favicon, and expanded history at 375, 768 and 1440 px in both themes against the isolated application. The three original local sign-in assertions passed unchanged.
+
+The complete Task and Ticket runner passed **33 leaf tests, 0 failed, 0 skipped**. The live Ticket wrapper completed its PostgreSQL activity, audit, and outcome assertions. Rust formatting, strict Clippy, frontend formatting, lint and type checking, and both builds passed. The disposable database and browser fixtures were removed. Chrome still reports field identifier warnings outside the corrected forms.
+
+### Manual usability environment, 2026-12-15
+
+The existing isolated PostgreSQL volume received the additive Task migration. Account, Ticket, and Ticket history counts matched before and after migration. The loopback frontend, API health, and database readiness returned HTTP 200, and Chrome showed the sign-in page at the Tasks link. The protected Task endpoint required sign-in. The environment is running for manual review with existing development accounts and MFA. Use synthetic task data only. No sample tasks were inserted, and the full regression suite was not rerun.
+
+A synthetic operator was provisioned for manual review with an audit entry. Sign-in reached MFA enrollment. Review credentials stayed local.
+
+Manual usability feedback was positive, with no defects reported. The review clarified that Standalone Tasks use a single **New task** form. The Quick and Standard forms belong to Ticket Management.
+
+### Development acceptance, 2026-12-15
+
+**Standalone Task Management (Daily Operations Slice 1) is accepted for development.** The independent review findings within scope were corrected, the full regression run passed, and manual usability review reported no defects. Browser verification covered Chrome. The existing development environment remains available. Production deployment and Slice 2 require separate approval.
+
 ## Public repository publication policy
 
 Agent-only instructions, skills and kickoff prompts are now local-only. The ignore rules cover nested agent artifacts, and the publication policy requires reviewing staged files and complete outgoing commit snapshots. Application code, requirements, architecture, installation guides and tests continue to be version-controlled. Company data remains separate from source.
@@ -14,7 +60,7 @@ Successful account provisioning now refreshes eligible assignees during the sess
 
 Ticket Management is accepted for development. Production deployment remains pending. Public-source preparation generalized internal references and preserved the Foundation A, Foundation B and Ticket Management milestones. Source and operational data must remain separate for every module. See [test commands, coverage matrix and reproduction steps](TICKET_TESTING.md).
 
-The next roadmap milestone is Daily Operations (tasks, projects, calendar, dashboard and workspace expansion). It has not started.
+At Ticket Management acceptance, Daily Operations was the next roadmap milestone.
 
 ## Ticket Management, 2026-12-14
 
@@ -27,7 +73,7 @@ Backend authorization reuses verified IT accounts and the origin check. Core edi
 
 Categories are fixed for this slice. Binary attachments live in PostgreSQL for transactional persistence, with a provisional allowlist and content checks. Retention, scanning and production storage policy remain open.
 
-Daily Operations remains the next approved roadmap milestone.
+Daily Operations follows Ticket Management in the roadmap.
 
 ## Foundation B completion review, 2026-12-14
 

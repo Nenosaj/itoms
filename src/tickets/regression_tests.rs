@@ -12,13 +12,13 @@ use std::{collections::HashSet, future::Future, panic::resume_unwind, sync::Arc}
 mod browser;
 
 #[derive(Clone)]
-struct Sandbox {
-    owner: PgPool,
-    runtime: PgPool,
+pub(in crate::auth) struct Sandbox {
+    pub(in crate::auth) owner: PgPool,
+    pub(in crate::auth) runtime: PgPool,
 }
 
 impl Sandbox {
-    async fn with<F, Fut>(test: F)
+    pub(in crate::auth) async fn with<F, Fut>(test: F)
     where
         F: FnOnce(Self) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
@@ -63,7 +63,7 @@ impl Sandbox {
         }
     }
 
-    fn app(&self) -> Router {
+    pub(in crate::auth) fn app(&self) -> Router {
         routes(Arc::new(Auth {
             pool: self.runtime.clone(),
             key: [0; 32],

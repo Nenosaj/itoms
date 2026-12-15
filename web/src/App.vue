@@ -3,12 +3,13 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import AuthGate from "./AuthGate.vue";
 import StatusBadge from "./components/ui/StatusBadge.vue";
 import { check } from "./probes";
+import TasksView from "./tasks/TasksView.vue";
 import TicketsView from "./tickets/TicketsView.vue";
 
 const accountRevision = ref(0);
 const groups = {
   Overview: ["Dashboard", "My Workspace", "Calendar"],
-  Operations: ["Problems", "Changes", "Tasks", "Projects"],
+  Operations: ["Problems", "Changes", "Projects"],
   Governance: ["Preventive Maintenance", "Findings", "Risks"],
   Resources: ["Knowledge Base", "Application Hub"],
   Administration: ["Reports & Analytics", "Activity Logs", "Settings"],
@@ -25,6 +26,8 @@ const showsTickets = computed(() =>
 const ticketRoute = computed(() =>
   locationHash.value.replace(/^#tickets\/?/, ""),
 );
+const showsTasks = computed(() => /^#tasks(?:\/|$)/.test(locationHash.value));
+const taskRoute = computed(() => locationHash.value.replace(/^#tasks\/?/, ""));
 
 function navigate() {
   locationHash.value = window.location.hash;
@@ -68,9 +71,11 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
         <nav aria-label="Application" class="mt-6 text-sm">
           <a
             href="#overview"
-            :aria-current="showsTickets ? undefined : 'page'"
+            :aria-current="showsTickets || showsTasks ? undefined : 'page'"
             class="block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="!showsTickets && 'bg-teal-300/15 text-teal-200'"
+            :class="
+              !showsTickets && !showsTasks && 'bg-teal-300/15 text-teal-200'
+            "
             >Development overview</a
           >
           <a
@@ -79,6 +84,13 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
             class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
             :class="showsTickets && 'bg-teal-300/15 text-teal-200'"
             >Tickets</a
+          >
+          <a
+            href="#tasks"
+            :aria-current="showsTasks ? 'page' : undefined"
+            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="showsTasks && 'bg-teal-300/15 text-teal-200'"
+            >Tasks</a
           >
           <details class="mt-4 md:hidden">
             <summary class="cursor-pointer py-2">Planned modules</summary>
@@ -113,6 +125,11 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
         <TicketsView
           v-if="showsTickets"
           :route="ticketRoute"
+          :account-revision="accountRevision"
+        />
+        <TasksView
+          v-else-if="showsTasks"
+          :route="taskRoute"
           :account-revision="accountRevision"
         />
         <div v-else class="mx-auto max-w-4xl">

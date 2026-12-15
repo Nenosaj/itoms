@@ -16,35 +16,44 @@ body {
   @apply bg-background text-foreground antialiased;
 }
 
-.tickets label {
+:is(.tickets, .tasks) label {
   @apply block text-sm font-medium;
 }
-.tickets label.flex {
+:is(.tickets, .tasks) label.flex {
   @apply flex;
 }
-.tickets input:not([type="checkbox"]),
-.tickets select,
-.tickets textarea {
+:is(.tickets, .tasks) input:not([type="checkbox"]),
+:is(.tickets, .tasks) select,
+:is(.tickets, .tasks) textarea {
   @apply border-line bg-background text-foreground mt-1 block w-full min-w-0 rounded-md border px-3 py-2;
 }
-.tickets :is(input, select, textarea, summary):focus-visible {
+:is(.tickets, .tasks) :is(input, select, textarea, summary):focus-visible {
   @apply outline-2 outline-offset-2 outline-teal-500;
 }
-.ticket-panel {
+.ticket-panel,
+.task-panel {
   @apply border-line bg-card rounded-xl border p-4 sm:p-5;
 }
 .ticket-primary,
-.ticket-secondary {
+.ticket-secondary,
+.task-primary,
+.task-secondary {
   @apply inline-flex items-center rounded-md px-3 py-2 text-sm font-medium disabled:opacity-50;
 }
-.ticket-primary {
+.ticket-primary,
+.task-primary {
   @apply bg-teal-800 text-white hover:bg-teal-900;
 }
-.ticket-secondary {
+.ticket-secondary,
+.task-secondary {
   @apply border-line bg-card text-foreground hover:bg-background border;
 }
-.ticket-link {
+.ticket-link,
+.task-link {
   @apply underline decoration-teal-500 underline-offset-4;
+}
+.task-secondary[aria-pressed="true"] {
+  @apply border-teal-600 font-semibold;
 }
 
 button:focus-visible,
