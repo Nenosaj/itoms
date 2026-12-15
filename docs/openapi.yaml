@@ -309,7 +309,7 @@ paths:
         '503': { description: Attachment transfers busy }
   /api/tasks:
     get:
-      summary: List standalone tasks with one dataset for List and Kanban
+      summary: List top-level tasks and subtasks for List and Kanban
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 160 } }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/TaskStatus' } }
@@ -319,10 +319,12 @@ paths:
           description: A positive staff ID or the literal unassigned
           schema: { type: string }
         - { name: overdue, in: query, schema: { type: boolean } }
+        - { name: blocked, in: query, schema: { type: boolean } }
+        - { name: kind, in: query, schema: { type: string, enum: [standalone, parent, subtask] } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
       responses:
         '200':
-          description: Page of up to 25 tasks ordered by last update, with a distinct completion count across the applied filters
+          description: Page of up to 25 tasks ordered by last update, with a count of matching Done top-level tasks across all pages
           content:
             application/json:
               schema:
@@ -339,21 +341,30 @@ paths:
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role required }
     post:
-      summary: Create an Open standalone task as the session actor
+      summary: Create an Open top-level task or subtask as the session actor
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TaskFields' }
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TaskFields'
+                - type: object
+                  description: Supply both parent fields to create under an active top-level task
+                  properties:
+                    parent_id: { type: integer, format: int64, minimum: 1 }
+                    parent_version: { type: integer, minimum: 1 }
       responses:
         '201':
           description: Created task and its history
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TaskDetail' }
-        '400': { description: Invalid task fields or assignees }
+        '400': { description: Invalid task fields, assignees, or parent relationship }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
+        '404': { description: No such parent task }
+        '409': { description: Stale parent version }
         '422': { description: Invalid JSON field type or enum value }
   /api/tasks/options:
     get:
@@ -365,8 +376,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [assignees]
+                required: [assignees, task_relationships]
                 properties:
+                  task_relationships: { type: boolean, description: Task relationship routes and fields are available }
                   assignees:
                     type: array
                     items: { $ref: '#/components/schemas/TaskAssignee' }
@@ -405,12 +417,55 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TaskDetail' }
-        '400': { description: Invalid fields, assignees, cancellation reason, or status transition }
+        '400':
+          description: Invalid fields, assignees, cancellation reason, or status transition
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string }
+                  blocked_by:
+                    type: array
+                    description: Unsatisfied prerequisites when blocking caused the rejection
+                    items: { $ref: '#/components/schemas/RelatedTask' }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
         '404': { description: No such task }
         '409': { description: Stale version. Reload before saving. }
         '422': { description: Invalid JSON field type or enum value }
+  /api/tasks/{id}/prerequisites:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    put:
+      summary: Replace the prerequisite set of an active task
+      description: Adds links only while Open. Removes links while Open, In Progress, or On Hold.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, prerequisite_ids]
+              properties:
+                version: { type: integer, minimum: 1 }
+                prerequisite_ids:
+                  type: array
+                  uniqueItems: true
+                  items: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Current task details, with a new version and activity entry when the set changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetail' }
+        '400': { description: Invalid prerequisite set, task status, or circular relationship }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '404': { description: No such dependent task }
+        '409': { description: Stale version. Reload before saving. }
+        '422': { description: Invalid JSON field type }
 components:
   parameters:
     TicketId:
@@ -442,6 +497,13 @@ components:
       properties:
         id: { type: integer, format: int64 }
         username: { type: string }
+    RelatedTask:
+      type: object
+      required: [id, title, status]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/TaskStatus' }
     TaskFields:
       type: object
       required: [title, priority]
@@ -458,7 +520,7 @@ components:
           items: { type: integer, format: int64 }
     TaskSummary:
       type: object
-      required: [id, version, title, priority, status, overdue, assignees, creator, created_at]
+      required: [id, version, title, priority, status, overdue, assignees, creator, created_at, parent_id, blocked, child_count, eligible_children, done_children]
       properties:
         id: { type: integer, format: int64 }
         version: { type: integer }
@@ -467,6 +529,11 @@ components:
         status: { $ref: '#/components/schemas/TaskStatus' }
         deadline: { type: string, format: date, nullable: true }
         overdue: { type: boolean }
+        parent_id: { type: integer, format: int64, nullable: true }
+        blocked: { type: boolean, description: An active task has at least one prerequisite outside Done }
+        child_count: { type: integer, minimum: 0 }
+        eligible_children: { type: integer, minimum: 0, description: Direct children excluding Cancelled records }
+        done_children: { type: integer, minimum: 0 }
         assignees:
           type: array
           items: { $ref: '#/components/schemas/TaskAssignee' }
@@ -482,12 +549,30 @@ components:
       allOf:
         - $ref: '#/components/schemas/TaskSummary'
         - type: object
-          required: [description, allowed_statuses, activity]
+          required: [description, allowed_statuses, transition_reasons, parent, children, prerequisites, activity]
           properties:
             description: { type: string }
             allowed_statuses:
               type: array
               items: { $ref: '#/components/schemas/TaskStatus' }
+            transition_reasons:
+              type: object
+              description: Relationship restrictions keyed by unavailable status
+              additionalProperties: { type: string }
+            parent:
+              type: object
+              nullable: true
+              required: [id, title, status]
+              properties:
+                id: { type: integer, format: int64 }
+                title: { type: string }
+                status: { $ref: '#/components/schemas/TaskStatus' }
+            children:
+              type: array
+              items: { $ref: '#/components/schemas/RelatedTask' }
+            prerequisites:
+              type: array
+              items: { $ref: '#/components/schemas/RelatedTask' }
             activity:
               type: array
               items:
@@ -499,9 +584,20 @@ components:
                   actor: { type: string }
                   actor_id: { type: integer, format: int64 }
                   occurred_at: { type: string, format: date-time }
-                  event: { type: string, enum: [created, edited, status_changed, completed, reopened, cancelled] }
+                  event: { type: string, enum: [created, edited, status_changed, completed, reopened, cancelled, subtask_added, prerequisites_changed] }
                   previous_status: { type: string, nullable: true }
                   snapshot: { type: object, description: Stored task data after the event including assignees }
+                  relationship_change:
+                    type: object
+                    nullable: true
+                    properties:
+                      child_id: { type: integer, format: int64 }
+                      before:
+                        type: array
+                        items: { type: integer, format: int64 }
+                      after:
+                        type: array
+                        items: { type: integer, format: int64 }
     TicketFields:
       type: object
       required: [title, description, kind, requester, department, category]

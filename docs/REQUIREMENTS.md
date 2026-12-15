@@ -24,6 +24,13 @@ Ticket states: Open, In Progress, Pending, Resolved, Closed, Reopened, Cancelled
 
 Assignments may be individual or joint. Attribute actual contributions, not assignment alone. Department totals count each eligible outcome once; do not blindly sum linked module metrics. Exact eligibility and report templates pending.
 
+### Standalone Tasks, Daily Operations Slice 2
+
+- Create one level of subtasks under an active top-level task. Each child keeps its own assignments, priority, all-day deadline, lifecycle, and completion attribution. Creating a child establishes a permanent parent link.
+- Parent progress counts Done children out of non-cancelled direct children. Parent completion is manual. Completion and cancellation require all children to be Done or Cancelled. Reopen a Done parent before reopening its child. Children of a Cancelled parent remain closed to reopening.
+- Finish-to-start dependencies require all direct prerequisites to be Done before a task can move to In Progress or Done. Active tasks with unsatisfied prerequisites show as blocked and remain editable. Reopening a prerequisite changes blocking without changing dependent statuses. A cancelled prerequisite stays unsatisfied until the link is removed. Self-links and cycles across dependency and hierarchy edges are prohibited.
+- List and Kanban use the same records and filters. The completion counter counts matching Done top-level tasks across pages. Subtask completion attribution remains available for future reporting.
+
 Nonfunctional baseline:
 - Local individual accounts, TOTP MFA, recovery codes, Argon2id, RBAC; both staff administrators and operators; backend permission checks; no self-approval when independent review required.
 - Internal HTTPS, authorized IT clients only, no internet exposure; dedicated database and persistent volumes.

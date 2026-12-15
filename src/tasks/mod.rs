@@ -4,12 +4,15 @@ use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use std::sync::Arc;
+
+mod relationships;
+use relationships::RelationshipState;
 
 #[cfg(test)]
 mod tests;
@@ -20,6 +23,7 @@ type Result<T> = std::result::Result<T, Error>;
 enum Error {
     Auth(auth::Error),
     Invalid(&'static str),
+    Blocked(Vec<(i64, String, String)>),
     Missing,
     Stale,
     Internal,
@@ -42,6 +46,18 @@ impl IntoResponse for Error {
         let (status, error) = match self {
             Self::Auth(error) => return error.into_response(),
             Self::Invalid(error) => (StatusCode::BAD_REQUEST, error),
+            Self::Blocked(tasks) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": relationships::Restriction::Blocked.message(),
+                        "blocked_by": tasks.into_iter().map(|(id, title, status)| json!({
+                            "id": id, "title": title, "status": status,
+                        })).collect::<Vec<_>>()
+                    })),
+                )
+                    .into_response();
+            }
             Self::Missing => (StatusCode::NOT_FOUND, "Task not found."),
             Self::Stale => (
                 StatusCode::CONFLICT,
@@ -61,6 +77,10 @@ pub(crate) fn routes() -> Router<Arc<Auth>> {
         .route("/api/tasks", get(list).post(create))
         .route("/api/tasks/options", get(options))
         .route("/api/tasks/{id}", get(detail).put(update))
+        .route(
+            "/api/tasks/{id}/prerequisites",
+            put(relationships::update_prerequisites),
+        )
         .layer(DefaultBodyLimit::max(128 * 1024))
 }
 
@@ -75,6 +95,10 @@ enum Status {
 }
 
 impl Status {
+    fn is_active(self) -> bool {
+        matches!(self, Self::Open | Self::InProgress | Self::OnHold)
+    }
+
     fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
@@ -214,6 +238,22 @@ struct Edit {
 }
 
 #[derive(Deserialize)]
+struct Create {
+    parent_id: Option<i64>,
+    parent_version: Option<i32>,
+    #[serde(flatten)]
+    fields: Fields,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum TaskKind {
+    Standalone,
+    Parent,
+    Subtask,
+}
+
+#[derive(Deserialize)]
 struct Filters {
     #[serde(default)]
     q: String,
@@ -221,6 +261,8 @@ struct Filters {
     priority: Option<Priority>,
     assignee: Option<String>,
     overdue: Option<bool>,
+    blocked: Option<bool>,
+    kind: Option<TaskKind>,
     page: Option<i32>,
 }
 
@@ -230,7 +272,7 @@ fn decode(value: String) -> Result<Value> {
 
 async fn options(State(auth): State<Arc<Auth>>, _staff: Staff) -> Result<Json<Value>> {
     let value: String = sqlx::query_scalar(
-        "SELECT jsonb_build_object('assignees', COALESCE(
+        "SELECT jsonb_build_object('task_relationships', true, 'assignees', COALESCE(
             jsonb_agg(jsonb_build_object('id', id, 'username', username) ORDER BY username, id),
             '[]'::jsonb))::text FROM auth_users WHERE role IN ('admin', 'operator')",
     )
@@ -263,7 +305,9 @@ async fn list(
     };
     let value: String = sqlx::query_scalar(
         "WITH filtered AS (
-            SELECT t.id, t.status, t.updated_at FROM tasks t
+            SELECT t.id, t.status, t.updated_at, r.parent_id, r.blocked,
+                   r.child_count, r.eligible_children, r.done_children
+            FROM tasks t JOIN task_relationship_state r USING (id)
             WHERE ($1 = '' OR strpos(lower(concat_ws(' ', t.title, t.description)), lower($1)) > 0)
             AND ($2::text IS NULL OR t.status = $2)
             AND ($3::text IS NULL OR t.priority = $3)
@@ -271,36 +315,77 @@ async fn list(
                 SELECT 1 FROM task_assignments a WHERE a.task_id = t.id AND a.user_id = $4))
             AND (NOT $5 OR NOT EXISTS (SELECT 1 FROM task_assignments a WHERE a.task_id = t.id))
             AND ($6::boolean IS NULL OR task_is_overdue(t.status, t.deadline, statement_timestamp()) = $6)
+            AND ($9::boolean IS NULL OR r.blocked = $9)
+            AND ($10::text IS NULL OR CASE WHEN r.parent_id IS NOT NULL THEN 'subtask'
+                                          WHEN r.child_count > 0 THEN 'parent'
+                                          ELSE 'standalone' END = $10)
         ), paged_window AS (
-            SELECT id, updated_at FROM filtered ORDER BY updated_at DESC, id DESC LIMIT 26 OFFSET $7
+            SELECT * FROM filtered ORDER BY updated_at DESC, id DESC LIMIT 26 OFFSET $7
         ), page_rows AS (
-            SELECT id, updated_at FROM paged_window ORDER BY updated_at DESC, id DESC LIMIT 25
+            SELECT * FROM paged_window ORDER BY updated_at DESC, id DESC LIMIT 25
         )
         SELECT jsonb_build_object(
-            'items', COALESCE((SELECT jsonb_agg(to_jsonb(t) - 'description' ORDER BY p.updated_at DESC, p.id DESC)
+            'items', COALESCE((SELECT jsonb_agg((to_jsonb(t) - 'description') || jsonb_build_object(
+                 'parent_id', p.parent_id, 'blocked', p.blocked, 'child_count', p.child_count,
+                 'eligible_children', p.eligible_children, 'done_children', p.done_children)
+                 ORDER BY p.updated_at DESC, p.id DESC)
                  FROM page_rows p JOIN task_display t ON t.id = p.id), '[]'::jsonb),
-            'completed_count', (SELECT count(*) FROM filtered WHERE status = 'done'),
+            'completed_count', (SELECT count(*) FROM filtered WHERE status = 'done' AND parent_id IS NULL),
             'has_next', (SELECT count(*) > 25 FROM paged_window) AND $8::integer < 10000,
             'page', $8::integer
         )::text",
     ).bind(filters.q.trim()).bind(filters.status.map(Status::as_str))
         .bind(filters.priority.map(Priority::as_str)).bind(assignee).bind(unassigned)
         .bind(filters.overdue).bind(i64::from(page - 1) * 25).bind(page)
+        .bind(filters.blocked)
+        .bind(filters.kind.map(|kind| match kind {
+            TaskKind::Standalone => "standalone",
+            TaskKind::Parent => "parent",
+            TaskKind::Subtask => "subtask",
+        }))
         .fetch_one(&auth.pool).await?;
     Ok(Json(decode(value)?))
 }
 
 async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
     let row: String = sqlx::query_scalar(
-        "SELECT (to_jsonb(t) || jsonb_build_object('activity', COALESCE((
+        "SELECT (to_jsonb(t) || (to_jsonb(r) - 'id' - 'parent_status' - 'active_children') || jsonb_build_object(
+            'relationship_state', to_jsonb(r),
+            'parent', (SELECT jsonb_build_object('id', p.id, 'title', p.title, 'status', p.status)
+                       FROM tasks p WHERE p.id=r.parent_id),
+            'children', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('id', c.id, 'title', c.title, 'status', c.status) ORDER BY c.id)
+                FROM tasks c WHERE c.parent_id=t.id
+            ), '[]'::jsonb),
+            'prerequisites', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('id', p.id, 'title', p.title, 'status', p.status) ORDER BY p.id)
+                FROM task_dependencies d JOIN tasks p ON p.id=d.prerequisite_id WHERE d.task_id=t.id
+            ), '[]'::jsonb),
+            'activity', COALESCE((
             SELECT jsonb_agg(to_jsonb(h) || jsonb_build_object('actor', u.username) ORDER BY h.id DESC)
             FROM task_activity h JOIN auth_users u ON u.id = h.actor_id WHERE h.task_id = t.id
-        ), '[]'::jsonb)))::text FROM task_display t WHERE t.id = $1",
+        ), '[]'::jsonb)))::text FROM task_display t JOIN task_relationship_state r USING (id) WHERE t.id = $1",
     ).bind(id).fetch_optional(conn).await?.ok_or(Error::Missing)?;
     let mut task = decode(row)?;
     let status: Status =
         serde_json::from_value(task["status"].clone()).map_err(|_| Error::Internal)?;
-    task["allowed_statuses"] = json!(status.allowed());
+    let state: RelationshipState = serde_json::from_value(
+        task.as_object_mut()
+            .and_then(|object| object.remove("relationship_state"))
+            .ok_or(Error::Internal)?,
+    )
+    .map_err(|_| Error::Internal)?;
+    let mut allowed = Vec::new();
+    let mut reasons = serde_json::Map::new();
+    for &next in status.allowed() {
+        if let Some(reason) = state.restriction(status, next) {
+            reasons.insert(next.as_str().into(), json!(reason.message()));
+        } else {
+            allowed.push(next);
+        }
+    }
+    task["allowed_statuses"] = json!(allowed);
+    task["transition_reasons"] = Value::Object(reasons);
     Ok(Json(task))
 }
 
@@ -343,15 +428,18 @@ async fn record(
     actor: i64,
     event: &str,
     previous: Option<Status>,
+    relationship_change: Option<Value>,
 ) -> Result<()> {
     sqlx::query(
-        "INSERT INTO task_activity(task_id, actor_id, event, previous_status, snapshot)
-         SELECT t.id, $2, $3, $4, to_jsonb(t) - 'overdue' FROM task_display t WHERE t.id = $1",
+        "INSERT INTO task_activity(task_id, actor_id, event, previous_status, snapshot, relationship_change)
+         SELECT t.id, $2, $3, $4, (to_jsonb(t) - 'overdue') || jsonb_build_object('parent_id', base.parent_id), $5
+         FROM task_display t JOIN tasks base USING (id) WHERE t.id = $1",
     )
     .bind(id)
     .bind(actor)
     .bind(event)
     .bind(previous.map(Status::as_str))
+    .bind(relationship_change)
     .execute(&mut *conn)
     .await?;
     sqlx::query("INSERT INTO auth_audit(event, actor_id, task_id) VALUES ($1, $2, $3)")
@@ -363,27 +451,94 @@ async fn record(
     Ok(())
 }
 
+async fn write_transaction<'a>(auth: &'a Auth, staff: &Staff) -> Result<Transaction<'a, Postgres>> {
+    let mut tx = auth.pool.begin().await?;
+    // All Task writes share this lock, including lifecycle changes that affect other tasks.
+    sqlx::query("SELECT pg_advisory_xact_lock(484850509, 1)")
+        .execute(&mut *tx)
+        .await?;
+    staff.recheck(&mut tx).await?;
+    Ok(tx)
+}
+
+struct LockedTask {
+    status: Status,
+    parent_id: Option<i64>,
+}
+
+async fn lock_task(conn: &mut PgConnection, id: i64, version: i32) -> Result<LockedTask> {
+    let (current, status, parent_id): (i32, String, Option<i64>) =
+        sqlx::query_as("SELECT version, status, parent_id FROM tasks WHERE id=$1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?
+            .ok_or(Error::Missing)?;
+    if version != current {
+        return Err(Error::Stale);
+    }
+    let status = serde_json::from_value(Value::String(status)).map_err(|_| Error::Internal)?;
+    Ok(LockedTask { status, parent_id })
+}
+
+async fn touch_task(conn: &mut PgConnection, id: i64) -> Result<()> {
+    sqlx::query("UPDATE tasks SET version=version+1, updated_at=clock_timestamp() WHERE id=$1")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 async fn create(
     State(auth): State<Arc<Auth>>,
     staff: Staff,
-    Json(mut fields): Json<Fields>,
+    Json(mut input): Json<Create>,
 ) -> Result<(StatusCode, Json<Value>)> {
+    let fields = &mut input.fields;
     fields.validate()?;
-    let mut tx = auth.pool.begin().await?;
-    staff.recheck(&mut tx).await?;
+    let mut tx = write_transaction(&auth, &staff).await?;
+    let parent = match (input.parent_id, input.parent_version) {
+        (None, None) => None,
+        (Some(id), Some(version)) if id > 0 && version > 0 => {
+            let parent = lock_task(&mut tx, id, version).await?;
+            if parent.parent_id.is_some() || !parent.status.is_active() {
+                return Err(Error::Invalid(
+                    "Add subtasks only to an active top-level task.",
+                ));
+            }
+            Some((id, parent.status))
+        }
+        _ => {
+            return Err(Error::Invalid(
+                "A subtask requires a parent and its current version.",
+            ));
+        }
+    };
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO tasks(title, description, priority, deadline, created_by)
-         VALUES ($1, $2, $3, $4::text::date, $5) RETURNING id",
+        "INSERT INTO tasks(title, description, priority, deadline, created_by, parent_id)
+         VALUES ($1, $2, $3, $4::text::date, $5, $6) RETURNING id",
     )
-    .bind(fields.title)
-    .bind(fields.description)
+    .bind(&fields.title)
+    .bind(&fields.description)
     .bind(fields.priority.as_str())
-    .bind(fields.deadline)
+    .bind(&fields.deadline)
     .bind(staff.id)
+    .bind(input.parent_id)
     .fetch_one(&mut *tx)
     .await?;
     assign(&mut tx, id, &fields.assignee_ids).await?;
-    record(&mut tx, id, staff.id, "created", None).await?;
+    record(&mut tx, id, staff.id, "created", None, None).await?;
+    if let Some((parent_id, status)) = parent {
+        touch_task(&mut tx, parent_id).await?;
+        record(
+            &mut tx,
+            parent_id,
+            staff.id,
+            "subtask_added",
+            Some(status),
+            Some(json!({ "child_id": id })),
+        )
+        .await?;
+    }
     let task = read_detail(&mut tx, id).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, task))
@@ -413,23 +568,19 @@ async fn update(
             "A cancellation reason is only valid when cancelling a task.",
         ));
     }
-    let mut tx = auth.pool.begin().await?;
-    staff.recheck(&mut tx).await?;
-    let (version, old_status): (i32, String) =
-        sqlx::query_as("SELECT version, status FROM tasks WHERE id = $1 FOR UPDATE")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Missing)?;
-    if input.version != version {
-        return Err(Error::Stale);
-    }
-    let previous: Status =
-        serde_json::from_value(Value::String(old_status)).map_err(|_| Error::Internal)?;
+    let mut tx = write_transaction(&auth, &staff).await?;
+    let previous = lock_task(&mut tx, id, input.version).await?.status;
     if !previous.allowed().contains(&input.status) {
         return Err(Error::Invalid(
             "This task status transition is unavailable.",
         ));
+    }
+    if previous != input.status
+        && let Some(reason) = RelationshipState::read(&mut tx, id)
+            .await?
+            .restriction(previous, input.status)
+    {
+        return Err(relationships::transition_error(&mut tx, id, reason).await?);
     }
     let fields = input.fields;
     sqlx::query(
@@ -456,6 +607,7 @@ async fn update(
         staff.id,
         previous.change_event(input.status),
         Some(previous),
+        None,
     )
     .await?;
     let task = read_detail(&mut tx, id).await?;

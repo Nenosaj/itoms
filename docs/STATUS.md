@@ -46,6 +46,28 @@ Manual usability feedback was positive, with no defects reported. The review cla
 
 **Standalone Task Management (Daily Operations Slice 1) is accepted for development.** The independent review findings within scope were corrected, the full regression run passed, and manual usability review reported no defects. Browser verification covered Chrome. The existing development environment remains available. Production deployment and Slice 2 require separate approval.
 
+### Daily Operations Slice 2 — Subtasks and Dependencies, 2026-12-15
+
+Implemented one-level subtasks, derived parent progress, manual parent completion, and finish-to-start prerequisites with a derived blocked indicator. Task Details, List and Kanban show relationship state. Shared filters cover task type and blocked state. The completion counter counts matching Done top-level tasks and subtask completion attribution stays in Task history.
+
+Migration `0006` preserves existing records. Task writes acquire a transaction-scoped lock before task row locks and commit relationship changes, activity and audit together. The backend checks cycles across both dependency and hierarchy edges. The frontend keeps Slice 1 controls available with the older development API.
+
+The complete Task and Ticket runner passed **38 leaf tests, 0 failed, 0 skipped**, including the populated Slice 1 upgrade and live Ticket database audit assertions. Rust formatting, strict Clippy, frontend formatting, lint and type checking, and both builds passed. Official Chrome DevTools verified relationship actions, blocker links, keyboard focus, and shared List/Kanban results at 375, 768 and 1440 px in both themes. Existing field identifier warnings outside the Task views remain open. Verification used disposable data and Chrome. Migration `0006` was applied only to verification databases. Slice 2 awaits independent acceptance review.
+
+### Slice 2 independent acceptance and manual review environment
+
+**Ready for development acceptance.** The independent browser regression reproduced lost keyboard focus on prerequisite pagination, stale candidates after a failed search, and task editing remaining available during a prerequisite write. The corrections focus the new results, clear candidates when a new search begins, and prevent overlapping task edits. Added API assertions for cancelled prerequisites remaining blocked and for a prerequisite write racing with task start.
+
+The final complete runner passed **38 leaf tests, 0 failed, 0 skipped**, including live Ticket audit assertions. Rust formatting, strict Clippy, frontend formatting, lint, type checking and both builds passed. Chrome DevTools verified authenticated relationship workflows, keyboard focus and named blockers, and matching List and Kanban results and layout at 375, 768 and 1440 px in both themes. Browser verification used Chrome. Existing field identifier warnings outside Tasks remain open.
+
+Restored the pre-migration backup into a network-isolated container and verified matching record fingerprints before applying migration `0006` to the existing isolated development database. Account, Task, Ticket, history, attachment and audit records matched after migration. The private backup is outside the checkout. The isolated development environment remains available.
+
+### Slice 2 development acceptance, 2026-12-15
+
+Manual usability feedback was satisfactory. **Daily Operations Slice 2 — Subtasks and Dependencies is formally accepted for development.** The acceptance is based on the completed independent verification and manual usability review. The publication checkpoint uses the final verification record of **38 passed, 0 failed, 0 skipped**.
+
+Browser verification covered Chrome. Existing field identifier warnings outside Tasks remain open. Slice 3 and production deployment require separate approval.
+
 ## Public repository publication policy
 
 Agent-only instructions, skills and kickoff prompts are now local-only. The ignore rules cover nested agent artifacts, and the publication policy requires reviewing staged files and complete outgoing commit snapshots. Application code, requirements, architecture, installation guides and tests continue to be version-controlled. Company data remains separate from source.

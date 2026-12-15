@@ -35,7 +35,20 @@ export type TaskSummary = Pick<Fields, "title" | "priority" | "deadline"> & {
   completed_at: string | null;
   completer: string | null;
   cancellation_reason: string | null;
+  parent_id: number | null;
+  child_count: number;
+  eligible_children: number;
+  done_children: number;
+  blocked: boolean;
 };
+
+export type RelatedTask = Pick<TaskSummary, "id" | "title" | "status">;
+
+export function progress(task: TaskSummary) {
+  return task.eligible_children
+    ? `${task.done_children} of ${task.eligible_children} subtasks done`
+    : "No non-cancelled subtasks";
+}
 
 export const activityNames = {
   created: "Created",
@@ -44,18 +57,37 @@ export const activityNames = {
   completed: "Completed",
   reopened: "Reopened",
   cancelled: "Cancelled",
+  subtask_added: "Subtask added",
+  prerequisites_changed: "Prerequisites changed",
 } as const;
 
 export type TaskDetail = TaskSummary & {
   description: string;
   allowed_statuses: Status[];
+  transition_reasons: Partial<Record<Status, string>>;
+  parent: RelatedTask | null;
+  children: RelatedTask[];
+  prerequisites: RelatedTask[];
   activity: {
     id: number;
     event: keyof typeof activityNames;
     actor: string;
     occurred_at: string;
     previous_status: Status | null;
-    snapshot: Omit<TaskSummary, "overdue"> & { description: string };
+    snapshot: Pick<
+      TaskSummary,
+      | "title"
+      | "status"
+      | "priority"
+      | "assignees"
+      | "deadline"
+      | "cancellation_reason"
+    > & { description: string };
+    relationship_change?: {
+      child_id?: number;
+      before?: number[];
+      after?: number[];
+    } | null;
   }[];
 };
 
@@ -70,6 +102,7 @@ export class TaskError extends Error {
   constructor(
     message: string,
     public status: number,
+    public blockedBy: RelatedTask[] = [],
   ) {
     super(message);
   }
@@ -92,6 +125,7 @@ export async function request<T>(
           ? "Sign in to access tasks."
           : "The task request failed."),
       response.status,
+      body?.blocked_by,
     );
   }
   return response.json();

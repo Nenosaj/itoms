@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import {
   taskBrowserWorkflow,
   taskExpandedHistoryReflow,
+  taskRelationshipWorkflow,
 } from "./tasks-browser-scenario.mjs";
 import {
   button,
@@ -54,6 +55,14 @@ test(
   { timeout: 30_000 },
   async () => {
     await taskExpandedHistoryReflow(browser, frontend.origin, password);
+  },
+);
+
+test(
+  "subtasks and prerequisites through task details, List and Kanban",
+  { timeout: 60_000 },
+  async () => {
+    await taskRelationshipWorkflow(browser, frontend.origin, password);
   },
 );
 

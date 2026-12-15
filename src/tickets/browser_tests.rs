@@ -12,7 +12,8 @@ async fn ticket_browser_live() {
         sqlx::query("INSERT INTO auth_users(username,password_hash,role)
                      SELECT fixture.name,password_hash,'admin' FROM auth_users
                      CROSS JOIN (VALUES ('browser-peer-admin'), ('browser-task-author'),
-                                        ('browser-task-peer'), ('browser-task-history')) AS fixture(name)
+                                        ('browser-task-peer'), ('browser-task-history'),
+                                        ('browser-task-relationships')) AS fixture(name)
                      WHERE username='browser-review-admin'")
             .execute(&db.owner).await.unwrap();
         let front = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

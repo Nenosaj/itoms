@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from "vue";
+import { onMounted, reactive, ref } from "vue";
 import {
   priorities,
   statuses,
@@ -13,6 +13,7 @@ const props = defineProps<{
   task?: TaskDetail;
   assignees: Assignee[];
   busy: boolean;
+  subtask?: boolean;
 }>();
 const emit = defineEmits<{
   save: [fields: Fields, status: Status, reason: string | null];
@@ -27,6 +28,10 @@ const fields = reactive<Fields>({
 });
 const status = ref<Status>(initial?.status ?? "open");
 const reason = ref("");
+const titleInput = ref<HTMLInputElement>();
+onMounted(() => {
+  if (props.subtask) titleInput.value?.focus();
+});
 </script>
 
 <template>
@@ -46,6 +51,7 @@ const reason = ref("");
       >Title
       <input
         id="task-edit-title"
+        ref="titleInput"
         v-model="fields.title"
         required
         maxlength="160"
@@ -100,6 +106,20 @@ const reason = ref("");
           }}
         </option>
       </select>
+      <ul
+        v-if="
+          initial.transition_reasons &&
+          Object.keys(initial.transition_reasons).length
+        "
+        class="text-muted mt-2 space-y-1 text-sm"
+      >
+        <li
+          v-for="(explanation, unavailable) in initial.transition_reasons"
+          :key="unavailable"
+        >
+          {{ statuses[unavailable] }} · {{ explanation }}
+        </li>
+      </ul>
     </div>
     <label v-if="status === 'cancelled'" class="sm:col-span-2"
       >Cancellation reason
@@ -137,7 +157,15 @@ const reason = ref("");
       </div>
     </fieldset>
     <button class="task-primary w-fit" :disabled="busy">
-      {{ busy ? "Saving…" : initial ? "Save task" : "Create task" }}
+      {{
+        busy
+          ? "Saving…"
+          : initial
+            ? "Save task"
+            : subtask
+              ? "Create subtask"
+              : "Create task"
+      }}
     </button>
   </form>
 </template>

@@ -1,6 +1,6 @@
 # Standalone Task Management
 
-This document covers Daily Operations Slice 1. Access Tasks through the authenticated application navigation. Use the same filters and records in List and Kanban. Both views show the current page of up to 25 tasks, ordered by the most recent update. The completion count covers all matching tasks across pages.
+Access Tasks through the authenticated application navigation. List and Kanban share the filters and records. Both views show the current page of up to 25 tasks, ordered by the most recent update. With Slice 2, the completion count covers matching Done top-level tasks across all pages.
 
 ## Lifecycle
 
@@ -16,7 +16,7 @@ Create starts in **Open**. A same-status edit can change task fields without rec
 
 Cancellation requires a trimmed reason of 1–1,000 characters. Task priority is manually selected from Low, Medium, High and Urgent. Task creation does not apply the Ticket impact or urgency formula.
 
-An optional deadline is stored as a PostgreSQL `date`. A task is overdue only when its deadline is earlier than the current date in Asia/Manila and its status is Open, In Progress or On Hold. The task stays due today through the end of that local day. Event timestamps represent instants and the UI displays them in Asia/Manila. Assign up to two distinct staff accounts or leave the task unassigned. Recording completion attributes that action to the signed-in staff member. Assignment establishes no individual accomplishment credit. The results count includes current Done tasks once per task and excludes reopened and cancelled tasks.
+An optional deadline is stored as a PostgreSQL `date`. A task is overdue only when its deadline is earlier than the current date in Asia/Manila and its status is Open, In Progress or On Hold. The task stays due today through the end of that local day. Event timestamps represent instants and the UI displays them in Asia/Manila. Assign up to two distinct staff accounts or leave the task unassigned. Recording completion attributes that action to the signed-in staff member. Assignment establishes no individual accomplishment credit.
 
 ## Database and API
 
@@ -28,7 +28,18 @@ Migration `0005_tasks.sql` adds tasks, assignments, append-only task activity fo
 - `GET /api/tasks/{id}` returns task details, permitted statuses, and actor-attributed history.
 - `PUT /api/tasks/{id}` edits fields and transitions status. Stale versions return HTTP 409.
 
-See [OpenAPI](openapi.yaml) for field names and response shapes. The slice adds no projects, subtasks, dependencies, scheduling, or cross-module views.
+See [OpenAPI](openapi.yaml) for field names and response shapes.
+
+## Subtasks and dependencies
+
+Create a subtask from an active top-level task; its fields and completion attribution are independent. A parent can complete or cancel after all direct children become Done or Cancelled. The parent remains active until explicitly transitioned. Reopen a Done parent before reopening a child. A child of a Cancelled parent cannot reopen. The progress denominator excludes cancelled children, and all-cancelled children show no percentage.
+
+Add one or more prerequisites while a task is Open. Remove links while it is active. Each prerequisite must be Done before a dependent can change to In Progress or Done. If a prerequisite reopens, unfinished dependents show as blocked without changing status. Ordinary edits, holding and cancellation remain available under the lifecycle rules. A cancelled prerequisite stays unsatisfied until removed. A completed dependent keeps its completion unless explicitly reopened.
+
+- `POST /api/tasks` accepts `parent_id` with `parent_version` when creating a subtask.
+- `PUT /api/tasks/{id}/prerequisites` accepts the current version and replacement set of prerequisite IDs.
+- `GET /api/tasks` accepts `kind=standalone|parent|subtask` and `blocked=true|false`. Detail names unsatisfied prerequisites and explains unavailable transitions.
+- Relationship changes have actor-attributed activity and audit history. Existing tasks are kept as top-level records by migration `0006`.
 
 ## Requirements-to-test traceability
 
@@ -40,9 +51,13 @@ See [OpenAPI](openapi.yaml) for field names and response shapes. The slice adds 
 | Status transition matrix, cancellation, history and stale edits | The unit test and `standalone_tasks_enforce_every_transition_over_http` check all 25 pairs. The lifecycle integration test covers a competing update with one HTTP 409, cancellation reason validation, completion timestamps, preservation of the original completion snapshot on reopening, and terminal cancellation. |
 | Audit integrity and rollback | The validation test uses a disposable database trigger to reject creation of a completion audit event. It checks that the task, assignment and history stay unchanged. It also verifies the runtime role cannot edit activity or delete audit rows. |
 | Manila date boundary, overdue rules, filters and pagination | `standalone_tasks_manila_midnight_and_pagination` checks both sides of Manila midnight and excludes Done, Cancelled and missing dates. It verifies pagination boundaries and a count across pages. Lifecycle cases verify that reopening restores overdue status and that cancelled records remain filterable. |
-| Upgrade from the accepted Ticket Management schema | `standalone_tasks_upgrade_preserves_an_existing_ticket` applies the original four migrations, creates a ticket, applies the incremental migration and checks the original ticket remains identical and the task API works. |
+| Upgrade from accepted Ticket Management and Slice 1 schemas | `task_relationship_upgrade_preserves_existing_tasks_and_tickets` creates a ticket before installing Task migrations, then stages a Slice 1 task with completion, assignment, activity and audit before applying `0006`. It checks that both records and the historical snapshot survive and the Task API works. |
 | Shared List and Kanban, forms, history, stale reload, responsive themes and accessibility | The live Chrome task scenario checks both views, stale edit recovery, loading/empty/error and retry states, required fields, stable field identifiers, focus after save, and assignee refresh after provisioning. It checks that full history values remain visible without horizontal overflow at 375, 768 and 1440 px in both themes. |
 | Existing Ticket Management behavior | The existing Rust, Vue and live Ticket Management assertions remain active in the same runner. |
+| Hierarchy, progress and attribution | `task_hierarchy_enforces_lifecycle_and_derives_progress` covers independent child fields, depth, parent version checks, completion and cancellation gates, reopening restrictions and progress with all children cancelled. |
+| Dependency enforcement | `task_dependencies_preserve_status_and_enforce_start_and_finish` covers multiple prerequisites, authorization and origin, invalid links, cancelled and reopened prerequisites, ordinary blocked edits and stale replacements. |
+| Concurrent writes, audit rollback and pagination | The relationship transaction tests race opposing links and parent and child mutations, reject combined graph cycles, simulate audit failure, and check top-level completion counts across pages. |
+| Authenticated relationship UI | The Chrome scenario creates a child by keyboard, adds and removes a prerequisite, checks the blocked and reopened states and parent progress, and compares List, Kanban and detail layouts at 375, 768 and 1440 px in both themes. |
 
 ## Running verification
 
@@ -50,8 +65,14 @@ Run `node tests/tickets/run.mjs all --coverage` with the existing Rust toolchain
 
 If Windows prevents replacing the executable in the default build directory, choose a separate ignored target for verification. Set `$env:CARGO_TARGET_DIR = Join-Path $PWD 'target/tasks-verification'` in the existing GNU toolchain session before running the suite.
 
-### Verification, 2026-12-15
+### Slice 1 verification, 2026-12-15
 
 The final full suite passed with **33 passed, 0 failed, 0 skipped**. This counts 18 Rust unit and PostgreSQL integration tests, two frontend probe tests, seven Ticket UI tests, and six live browser and HTTP tests. The live Ticket harness also passed its PostgreSQL audit, activity, and outcome assertions. Rust formatting, strict Clippy, frontend formatting, lint and type checking, and both builds passed. The disposable database container, network and volume were removed.
 
 Browser verification used Chrome, and the Chromium code coverage measurement applies to the Ticket UI modules. The user accepted Slice 1 for development after manual usability review.
+
+### Slice 2 verification, 2026-12-15
+
+The full runner passed **38 leaf tests, 0 failed, 0 skipped** (22 Rust and PostgreSQL, two frontend probes, seven Ticket UI, and seven live Chrome and HTTP). The live Ticket wrapper also completed its database audit assertions. Format, strict Clippy, lint, type checks and builds passed. Official Chrome DevTools confirmed keyboard focus after subtask creation and prerequisite editing, accessible blocker links, and List/Kanban/detail reflow at 375, 768 and 1440 px in both themes. The existing development database stayed on Slice 1. Apply migration `0006` before starting a Slice 2 API in a separately approved environment.
+
+Independent acceptance reproduced three prerequisite UI defects before correction. The same browser assertions now pass for pagination focus, failed-search cleanup, and edit locking during an in-flight write. The final complete suite passed **38 leaf tests, 0 failed, 0 skipped**, including the live Ticket audit assertions. After the run, a verified backup preceded migration `0006` on the isolated manual review database.

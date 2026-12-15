@@ -9,34 +9,49 @@ import {
 } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import TaskForm from "./TaskForm.vue";
+import TaskPrerequisites from "./TaskPrerequisites.vue";
 import {
   activityNames,
   dateTime,
   jsonBody,
   names,
   priorities,
+  progress,
   request,
   statuses,
   TaskError,
   type Assignee,
   type Fields,
+  type RelatedTask,
   type Status,
   type TaskDetail,
   type TaskPage,
 } from "./api";
 
 const props = defineProps<{ route: string; accountRevision: number }>();
-const defaults = { q: "", status: "", priority: "", assignee: "", overdue: "" };
+const defaults = {
+  q: "",
+  status: "",
+  priority: "",
+  assignee: "",
+  overdue: "",
+  blocked: "",
+  kind: "",
+};
 const filters = reactive({ ...defaults });
 let applied = { ...defaults };
 const page = ref<TaskPage>();
 const task = ref<TaskDetail>();
 const assignees = ref<Assignee[]>();
+const relationshipsAvailable = ref(false);
 const view = ref<"list" | "kanban">("list");
 const loading = ref(true);
 const saving = ref(false);
+const savingPrerequisites = ref(false);
 const editing = ref(false);
+const creatingSubtask = ref(false);
 const error = ref("");
+const errorBlockers = ref<RelatedTask[]>([]);
 const optionsError = ref("");
 const notice = ref("");
 const stale = ref(false);
@@ -47,6 +62,12 @@ let currentLoad: AbortController | undefined;
 
 const isList = computed(() => props.route === "");
 const creating = computed(() => props.route === "new");
+const canAddSubtask = computed(
+  () =>
+    task.value &&
+    task.value.parent_id === null &&
+    !["done", "cancelled"].includes(task.value.status),
+);
 const columns = computed(() => {
   const tasks = page.value?.items ?? [];
   if (view.value === "list") return [{ key: "list", label: "", tasks }];
@@ -70,10 +91,16 @@ watch(
     cleanup(() => controller.abort());
     optionsError.value = "";
     try {
-      const options = await request<{ assignees: Assignee[] }>("/options", {
+      const options = await request<{
+        assignees: Assignee[];
+        task_relationships?: boolean;
+      }>("/options", {
         signal: controller.signal,
       });
-      if (!controller.signal.aborted) assignees.value = options.assignees;
+      if (!controller.signal.aborted) {
+        assignees.value = options.assignees;
+        relationshipsAvailable.value = options.task_relationships === true;
+      }
     } catch (cause) {
       if (!controller.signal.aborted) optionsError.value = describe(cause);
     }
@@ -87,8 +114,10 @@ async function load(number = 1) {
   currentLoad = controller;
   loading.value = true;
   error.value = "";
+  errorBlockers.value = [];
   stale.value = false;
   editing.value = false;
+  creatingSubtask.value = false;
   const route = props.route;
   try {
     if (!route) {
@@ -121,6 +150,7 @@ watch(
     }
     page.value = undefined;
     task.value = undefined;
+    savingPrerequisites.value = false;
     notice.value = "";
     void load();
   },
@@ -157,25 +187,40 @@ async function save(fields: Fields, status: Status, reason: string | null) {
   if (saving.value) return;
   const route = props.route;
   const current = task.value;
+  const parent = creatingSubtask.value ? current : undefined;
   saving.value = true;
   error.value = "";
+  errorBlockers.value = [];
   notice.value = "";
   stale.value = false;
   try {
-    const result = current
-      ? await request<TaskDetail>(
-          "/" + current.id,
-          jsonBody("PUT", {
-            ...fields,
-            status,
-            version: current.version,
-            cancellation_reason: reason,
-          }),
-        )
-      : await request<TaskDetail>("", jsonBody("POST", fields));
+    const result =
+      current && !parent
+        ? await request<TaskDetail>(
+            "/" + current.id,
+            jsonBody("PUT", {
+              ...fields,
+              status,
+              version: current.version,
+              cancellation_reason: reason,
+            }),
+          )
+        : await request<TaskDetail>(
+            "",
+            jsonBody(
+              "POST",
+              parent
+                ? {
+                    ...fields,
+                    parent_id: parent.id,
+                    parent_version: parent.version,
+                  }
+                : fields,
+            ),
+          );
     if (props.route !== route) return;
     focusAfterSave.value = result.id;
-    if (current) {
+    if (current && !parent) {
       task.value = result;
       editing.value = false;
       notice.value = "Task updated.";
@@ -186,6 +231,7 @@ async function save(fields: Fields, status: Status, reason: string | null) {
     if (props.route === route) {
       error.value = describe(cause);
       stale.value = cause instanceof TaskError && cause.status === 409;
+      errorBlockers.value = cause instanceof TaskError ? cause.blockedBy : [];
     }
   } finally {
     saving.value = false;
@@ -217,9 +263,15 @@ async function save(fields: Fields, status: Status, reason: string | null) {
       </div>
       <a v-if="isList" href="#tasks/new" class="task-primary">New task</a>
       <button
-        v-else-if="task?.allowed_statuses.length && !editing && !loading"
+        v-else-if="
+          task?.allowed_statuses.length &&
+          !editing &&
+          !creatingSubtask &&
+          !loading
+        "
         type="button"
         class="task-secondary"
+        :disabled="savingPrerequisites"
         @click="editing = true"
       >
         Edit task
@@ -228,6 +280,17 @@ async function save(fields: Fields, status: Status, reason: string | null) {
     <p v-if="loading" class="text-muted" role="status">Loading tasks…</p>
     <div v-if="error" class="task-panel" role="alert">
       <p>{{ error }}</p>
+      <ul
+        v-if="errorBlockers.length"
+        class="mt-2 list-inside list-disc wrap-anywhere"
+      >
+        <li v-for="blocker in errorBlockers" :key="blocker.id">
+          <a :href="'#tasks/' + blocker.id" class="task-link">{{
+            blocker.title
+          }}</a>
+          · {{ statuses[blocker.status] }}
+        </li>
+      </ul>
       <button
         v-if="stale || (!task && !creating)"
         class="task-secondary mt-2"
@@ -254,6 +317,7 @@ async function save(fields: Fields, status: Status, reason: string | null) {
         <label
           >Search tasks
           <input
+            id="task-filter-search"
             v-model="filters.q"
             type="search"
             maxlength="160"
@@ -307,6 +371,23 @@ async function save(fields: Fields, status: Status, reason: string | null) {
             <option value="false">Not overdue</option>
           </select>
         </div>
+        <div v-if="relationshipsAvailable">
+          <label for="task-filter-kind">Task type filter</label>
+          <select id="task-filter-kind" v-model="filters.kind">
+            <option value="">All task types</option>
+            <option value="standalone">Standalone</option>
+            <option value="parent">Parent</option>
+            <option value="subtask">Subtask</option>
+          </select>
+        </div>
+        <div v-if="relationshipsAvailable">
+          <label for="task-filter-blocked">Blocking filter</label>
+          <select id="task-filter-blocked" v-model="filters.blocked">
+            <option value="">Any blocking state</option>
+            <option value="true">Blocked</option>
+            <option value="false">Not blocked</option>
+          </select>
+        </div>
         <div class="flex flex-wrap items-end gap-2">
           <button class="task-primary" :disabled="loading">
             Apply task filters
@@ -341,7 +422,12 @@ async function save(fields: Fields, status: Status, reason: string | null) {
           </button>
         </div>
         <p v-if="page && !loading" class="text-muted text-sm">
-          Completed tasks in results: {{ page.completed_count }}
+          {{
+            relationshipsAvailable
+              ? "Completed top-level tasks"
+              : "Completed tasks in results"
+          }}:
+          {{ page.completed_count }}
         </p>
       </div>
       <section v-if="page && !loading" aria-label="Task results">
@@ -395,10 +481,22 @@ async function save(fields: Fields, status: Status, reason: string | null) {
                   <StatusBadge v-if="row.overdue" variant="destructive"
                     >Overdue</StatusBadge
                   >
+                  <StatusBadge v-if="row.parent_id" variant="secondary"
+                    >Subtask</StatusBadge
+                  >
+                  <StatusBadge v-else-if="row.child_count" variant="secondary"
+                    >Parent</StatusBadge
+                  >
+                  <StatusBadge v-if="row.blocked" variant="destructive"
+                    >Blocked</StatusBadge
+                  >
                   <span class="text-muted text-sm">{{
                     row.deadline ?? "No deadline"
                   }}</span>
                 </div>
+                <p v-if="row.child_count" class="text-muted text-sm">
+                  {{ progress(row) }}
+                </p>
               </li>
             </ul>
           </section>
@@ -436,7 +534,28 @@ async function save(fields: Fields, status: Status, reason: string | null) {
       @save="save"
     />
     <template v-if="task && !loading">
-      <template v-if="editing && assignees">
+      <section
+        v-if="creatingSubtask && assignees"
+        class="space-y-3"
+        aria-labelledby="new-subtask-heading"
+      >
+        <h2 id="new-subtask-heading" class="text-lg font-semibold">
+          New subtask
+        </h2>
+        <TaskForm subtask :assignees="assignees" :busy="saving" @save="save" />
+        <button
+          type="button"
+          class="task-secondary"
+          :disabled="saving"
+          @click="
+            creatingSubtask = false;
+            taskHeading?.focus();
+          "
+        >
+          Cancel subtask creation
+        </button>
+      </section>
+      <template v-else-if="editing && assignees">
         <TaskForm
           :key="task.version"
           :task="task"
@@ -466,7 +585,22 @@ async function save(fields: Fields, status: Status, reason: string | null) {
           <StatusBadge v-if="task.overdue" variant="destructive"
             >Overdue</StatusBadge
           >
+          <StatusBadge v-if="task.parent" variant="secondary"
+            >Subtask</StatusBadge
+          >
+          <StatusBadge v-else-if="task.child_count" variant="secondary"
+            >Parent</StatusBadge
+          >
+          <StatusBadge v-if="task.blocked" variant="destructive"
+            >Blocked</StatusBadge
+          >
         </div>
+        <p v-if="task.parent" class="wrap-anywhere">
+          Parent task ·
+          <a class="task-link" :href="'#tasks/' + task.parent.id">{{
+            task.parent.title
+          }}</a>
+        </p>
         <p v-if="task.description" class="whitespace-pre-wrap break-words">
           {{ task.description }}
         </p>
@@ -500,6 +634,47 @@ async function save(fields: Fields, status: Status, reason: string | null) {
         </dl>
       </section>
       <section
+        v-if="
+          !creatingSubtask && (task.child_count || (canAddSubtask && !editing))
+        "
+        class="task-panel space-y-3"
+        aria-labelledby="task-subtasks"
+      >
+        <h2 id="task-subtasks" class="text-lg font-semibold">Subtasks</h2>
+        <p v-if="task.child_count">{{ progress(task) }}</p>
+        <ul v-if="task.children.length" class="space-y-2">
+          <li
+            v-for="child in task.children"
+            :key="child.id"
+            class="flex flex-wrap gap-2 wrap-anywhere"
+          >
+            <a class="task-link min-w-0" :href="'#tasks/' + child.id">{{
+              child.title
+            }}</a>
+            <span class="text-muted text-sm">{{ statuses[child.status] }}</span>
+          </li>
+        </ul>
+        <p v-else class="text-muted text-sm">No subtasks.</p>
+        <button
+          v-if="canAddSubtask && !editing"
+          type="button"
+          class="task-secondary"
+          :disabled="!assignees || savingPrerequisites"
+          @click="creatingSubtask = true"
+        >
+          Add subtask
+        </button>
+      </section>
+      <TaskPrerequisites
+        v-if="relationshipsAvailable && !creatingSubtask"
+        :key="task.id"
+        :task="task"
+        :editable="!editing"
+        @updated="task = $event"
+        @saving="savingPrerequisites = $event"
+        @reload="load()"
+      />
+      <section
         class="task-panel space-y-3"
         aria-labelledby="task-history-heading"
       >
@@ -514,6 +689,22 @@ async function save(fields: Fields, status: Status, reason: string | null) {
           >
             <p class="font-medium">
               {{ activityNames[activity.event] }} · {{ activity.actor }}
+            </p>
+            <p v-if="activity.relationship_change?.child_id" class="text-sm">
+              <a
+                class="task-link"
+                :href="'#tasks/' + activity.relationship_change.child_id"
+              >
+                Subtask #{{ activity.relationship_change.child_id }}
+              </a>
+            </p>
+            <p
+              v-else-if="activity.relationship_change?.after"
+              class="text-sm wrap-anywhere"
+            >
+              Prerequisite IDs ·
+              {{ activity.relationship_change.before?.join(", ") || "None" }} →
+              {{ activity.relationship_change.after.join(", ") || "None" }}
             </p>
             <p class="text-muted text-sm">
               {{ dateTime(activity.occurred_at) }} ·

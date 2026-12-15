@@ -2,6 +2,8 @@ use super::ticket_tests::{fixture, json_call, regression::Sandbox, send};
 use axum::{Router, body::Body, http::StatusCode};
 use serde_json::{Value, json};
 
+#[path = "relationship_tests.rs"]
+mod relationships;
 #[path = "upgrade_tests.rs"]
 mod upgrade;
 

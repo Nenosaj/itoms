@@ -10,7 +10,7 @@ use std::{path::Path, sync::Arc};
 
 #[tokio::test]
 #[ignore = "requires the disposable PostgreSQL provisioned by tests/tickets/run.mjs"]
-async fn standalone_tasks_upgrade_preserves_an_existing_ticket() {
+async fn task_relationship_upgrade_preserves_existing_tasks_and_tickets() {
     let options = super::super::tests::test_db_options();
     let base = PgPool::connect_with(options.clone()).await.unwrap();
     let schema = format!(
@@ -57,11 +57,79 @@ async fn standalone_tasks_upgrade_preserves_an_existing_ticket() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     let ticket_path = format!("/api/tickets/{}", before["id"]);
+    {
+        let mut conn = owner.acquire().await.unwrap();
+        let slice_one = migrator
+            .iter()
+            .find(|migration| migration.version == 5)
+            .unwrap();
+        conn.apply(slice_one).await.unwrap();
+    }
+    let old_task: i64 = sqlx::query_scalar(
+        "INSERT INTO tasks(title, priority, deadline, created_by, status, completed_by, completed_at)
+         VALUES ('Slice 1 synthetic task', 'high', '2026-12-15', $1, 'done', $1, now()) RETURNING id",
+    )
+    .bind(actor)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO task_assignments(task_id, user_id, slot) VALUES ($1, $2, 1)")
+        .bind(old_task)
+        .bind(actor)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO task_activity(task_id, actor_id, event, previous_status, snapshot)
+                 SELECT id, $2, 'completed', 'open', to_jsonb(t) - 'overdue' FROM task_display t WHERE id=$1")
+        .bind(old_task).bind(actor).execute(&owner).await.unwrap();
+    sqlx::query("INSERT INTO auth_audit(event, actor_id, task_id) VALUES ('task_completed',$1,$2)")
+        .bind(actor)
+        .bind(old_task)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let before_task: Value =
+        sqlx::query_scalar("SELECT to_jsonb(t) FROM task_display t WHERE id=$1")
+            .bind(old_task)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    let before_snapshot: Value =
+        sqlx::query_scalar("SELECT snapshot FROM task_activity WHERE task_id=$1")
+            .bind(old_task)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
     migrator.run(&owner).await.unwrap();
     assert_eq!(
         json_call(&app, "GET", &ticket_path, &auth, Value::Null).await,
         (StatusCode::OK, before)
     );
+    let (status, old_detail) = json_call(
+        &app,
+        "GET",
+        &format!("/api/tasks/{old_task}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (key, value) in before_task.as_object().unwrap() {
+        assert_eq!(&old_detail[key], value, "{key}");
+    }
+    assert_eq!(old_detail["parent_id"], Value::Null);
+    assert_eq!(old_detail["blocked"], false);
+    assert_eq!(old_detail["children"], json!([]));
+    assert_eq!(old_detail["prerequisites"], json!([]));
+    assert_eq!(old_detail["activity"][0]["snapshot"], before_snapshot);
+    assert_eq!(
+        old_detail["activity"][0]["relationship_change"],
+        Value::Null
+    );
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_audit WHERE event='task_completed' AND task_id=$1 AND actor_id=$2"
+    ).bind(old_task).bind(actor).fetch_one(&owner).await.unwrap();
+    assert_eq!(audit_count, 1);
     let (status, task) = json_call(
         &app,
         "POST",
