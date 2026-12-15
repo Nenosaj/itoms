@@ -10,7 +10,7 @@ use std::{path::Path, sync::Arc};
 
 #[tokio::test]
 #[ignore = "requires the disposable PostgreSQL provisioned by tests/tickets/run.mjs"]
-async fn task_relationship_upgrade_preserves_existing_tasks_and_tickets() {
+async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relationships() {
     let options = super::super::tests::test_db_options();
     let base = PgPool::connect_with(options.clone()).await.unwrap();
     let schema = format!(
@@ -100,6 +100,47 @@ async fn task_relationship_upgrade_preserves_existing_tasks_and_tickets() {
             .fetch_one(&owner)
             .await
             .unwrap();
+    {
+        let mut conn = owner.acquire().await.unwrap();
+        conn.apply(
+            migrator
+                .iter()
+                .find(|migration| migration.version == 6)
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    }
+    let child: i64 = sqlx::query_scalar(
+        "INSERT INTO tasks(title,priority,created_by,parent_id,status,completed_by,completed_at)
+         VALUES ('Synthetic Slice 2 child','low',$1,$2,'done',$1,now()) RETURNING id",
+    )
+    .bind(actor)
+    .bind(old_task)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    let dependent: i64 = sqlx::query_scalar(
+        "INSERT INTO tasks(title,priority,created_by) VALUES ('Synthetic dependent','low',$1) RETURNING id",
+    ).bind(actor).fetch_one(&owner).await.unwrap();
+    sqlx::query("INSERT INTO task_dependencies VALUES ($1,$2)")
+        .bind(dependent)
+        .bind(child)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let relationship_snapshot = json!({"child_id":child});
+    sqlx::query(
+        "INSERT INTO task_activity(task_id,actor_id,event,snapshot,relationship_change)
+        VALUES ($1,$2,'subtask_added',$3,$4)",
+    )
+    .bind(old_task)
+    .bind(actor)
+    .bind(&before_snapshot)
+    .bind(&relationship_snapshot)
+    .execute(&owner)
+    .await
+    .unwrap();
     migrator.run(&owner).await.unwrap();
     assert_eq!(
         json_call(&app, "GET", &ticket_path, &auth, Value::Null).await,
@@ -119,13 +160,29 @@ async fn task_relationship_upgrade_preserves_existing_tasks_and_tickets() {
     }
     assert_eq!(old_detail["parent_id"], Value::Null);
     assert_eq!(old_detail["blocked"], false);
-    assert_eq!(old_detail["children"], json!([]));
+    assert_eq!(old_detail["children"][0]["id"], child);
     assert_eq!(old_detail["prerequisites"], json!([]));
-    assert_eq!(old_detail["activity"][0]["snapshot"], before_snapshot);
+    assert_eq!(old_detail["activity"][1]["snapshot"], before_snapshot);
     assert_eq!(
-        old_detail["activity"][0]["relationship_change"],
+        old_detail["activity"][1]["relationship_change"],
         Value::Null
     );
+    assert_eq!(
+        old_detail["activity"][0]["relationship_change"],
+        relationship_snapshot
+    );
+    assert!(old_detail["project"].is_null());
+    let (code, dependent) = json_call(
+        &app,
+        "GET",
+        &format!("/api/tasks/{dependent}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(dependent["prerequisites"][0]["id"], child);
+    assert_eq!(dependent["blocked"], false);
     let audit_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM auth_audit WHERE event='task_completed' AND task_id=$1 AND actor_id=$2"
     ).bind(old_task).bind(actor).fetch_one(&owner).await.unwrap();

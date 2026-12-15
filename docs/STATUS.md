@@ -1,5 +1,29 @@
 # Project status
 
+## Daily Operations Slice 3 — Projects and Milestones, 2026-12-15
+
+Implemented the approved slice on the published Slice 2 baseline `eaa4759d53f14926e9c79d73feb13badb8871024`. Projects have stable references, assignments, dates and a manual lifecycle. Milestones have their own deadlines, lifecycle and activity. Active top-level tasks can join, move or leave a project and optional milestone. Subtasks inherit membership. Project and milestone progress counts non-cancelled top-level work, and empty scopes show No eligible tasks.
+
+Migration `0007` leaves existing tasks unassociated. Task, Project and Milestone mutations share the transaction lock. Membership and lifecycle validation, version updates, history and audit commit together. Project screens link to the shared Task List and Kanban filters. Task dependencies and prior completion attribution are preserved.
+
+The full isolated runner passed **44 leaf tests, 0 failed, 0 skipped** (27 Rust and PostgreSQL, two frontend probes, seven Ticket UI and eight live Chrome and HTTP tests). The live Ticket audit assertions also passed. Rust formatting, strict Clippy, frontend formatting, lint, type checking and both builds passed. The automated regression identified and then verified the fix for membership selector labels.
+
+During implementation, migration `0007` was exercised in disposable databases. The test resources were removed.
+
+### Independent acceptance review, 2026-12-15
+
+**Ready for manual usability review.** Chrome DevTools reproduced horizontal overflow from a long project breadcrumb in milestone details and stale results after a failed project search. The breadcrumb now wraps and a failed search hides the previous results. Both corrections passed live rechecks and automated browser assertions.
+
+Authenticated synthetic workflows covered project and milestone lifecycle and reopening, task membership and inheritance, List and Kanban parity, progress and overdue indicators, keyboard focus, and loading, empty, failed-search and stale-edit recovery. Project and milestone screens and both task views fit at 375, 768 and 1440 CSS pixels in light and dark themes. The console recorded the expected anonymous 401 and stale-edit 409, plus existing field identifier warnings.
+
+The final isolated runner passed **44 leaf tests, 0 failed, 0 skipped**, including the populated Slice 2 upgrade and live Ticket audit assertions. Rust formatting, strict Clippy, frontend formatting, lint, type checking and both builds passed. The development runtime role can append activity and cannot modify it, delete audit or projects, or reparent milestones.
+
+A private backup outside the checkout restored successfully in a network-isolated container. Fingerprints of 14 existing relations matched after restore, after the migration rehearsal and after applying `0007` to the isolated development database, before synthetic review activity. Health and readiness returned HTTP 200. The [development application](http://127.0.0.1:5173/#projects) remained available for manual review.
+
+### Formal development acceptance, 2026-12-15
+
+Manual usability feedback was satisfactory. **Daily Operations Slice 3 — Projects and Milestones is formally accepted for development.** The publication checkpoint uses the final independent verification record of **44 passed, 0 failed, 0 skipped**. Browser verification covered Chrome, and existing form-field identifier warnings remain open. Production deployment and Slice 4 require separate approval.
+
 ## Development browser smoke, 2026-12-15
 
 The isolated sign-in page passed live browser checks for control interaction, keyboard focus, accessibility tree inspection, and layout at 375, 768 and 1440 CSS pixels. Both API probes returned 200. Existing probe tests and live probe tests each passed 2/2.

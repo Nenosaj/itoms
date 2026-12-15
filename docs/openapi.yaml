@@ -321,6 +321,8 @@ paths:
         - { name: overdue, in: query, schema: { type: boolean } }
         - { name: blocked, in: query, schema: { type: boolean } }
         - { name: kind, in: query, schema: { type: string, enum: [standalone, parent, subtask] } }
+        - { name: project_id, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { name: milestone_id, in: query, schema: { type: integer, format: int64, minimum: 1 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
       responses:
         '200':
@@ -354,6 +356,8 @@ paths:
                   properties:
                     parent_id: { type: integer, format: int64, minimum: 1 }
                     parent_version: { type: integer, minimum: 1 }
+                    project_id: { type: integer, format: int64, minimum: 1, nullable: true }
+                    milestone_id: { type: integer, format: int64, minimum: 1, nullable: true }
       responses:
         '201':
           description: Created task and its history
@@ -376,9 +380,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [assignees, task_relationships]
+                required: [assignees, task_relationships, task_projects]
                 properties:
                   task_relationships: { type: boolean, description: Task relationship routes and fields are available }
+                  task_projects: { type: boolean, description: Project membership routes and fields are available }
                   assignees:
                     type: array
                     items: { $ref: '#/components/schemas/TaskAssignee' }
@@ -466,8 +471,183 @@ paths:
         '404': { description: No such dependent task }
         '409': { description: Stale version. Reload before saving. }
         '422': { description: Invalid JSON field type }
+  /api/tasks/{id}/membership:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    put:
+      summary: Replace the project and milestone membership of an active top-level task
+      description: Set both fields to null to remove membership. Subtasks inherit the new membership.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, membership]
+              properties:
+                version: { type: integer, minimum: 1 }
+                membership: { $ref: '#/components/schemas/Membership' }
+      responses:
+        '200':
+          description: Updated task and activity
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskDetail' }
+        '400': { description: Ineligible task or membership }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '404': { description: Task, project, or milestone not found in the selected scope }
+        '409': { description: Stale task version }
+        '422': { description: Invalid JSON field type }
+  /api/projects:
+    get:
+      summary: List projects with task progress
+      parameters:
+        - { name: q, in: query, description: Reference or text, schema: { type: string, maxLength: 160 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ProjectStatus' } }
+        - { name: priority, in: query, schema: { type: string, enum: [low, medium, high, urgent] } }
+        - { name: assignee, in: query, description: A positive staff ID or unassigned, schema: { type: string } }
+        - { name: overdue, in: query, schema: { type: boolean } }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+      responses:
+        '200':
+          description: Page of up to 25 projects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, has_next]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Project' }
+                  page: { type: integer }
+                  has_next: { type: boolean }
+        '400': { description: Invalid filters }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role required }
+    post:
+      summary: Create a Planned project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectFields' }
+      responses:
+        '201':
+          description: Created project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetail' }
+        '400': { description: Invalid fields or assignees }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '422': { description: Invalid JSON field type }
+  /api/projects/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    get:
+      summary: Read project details, milestone progress and project activity
+      responses:
+        '200':
+          description: Project details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetail' }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role required }
+        '404': { description: Project not found }
+    put:
+      summary: Update a project or transition its status with the current version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ProjectFields' }
+                - { $ref: '#/components/schemas/WorkEdit' }
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectDetail' }
+        '400': { description: Invalid fields, transition or closure }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '404': { description: Project not found }
+        '409': { description: Stale project version }
+        '422': { description: Invalid JSON field type or enum value }
+  /api/projects/{id}/milestones:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+    post:
+      summary: Create a Planned milestone in an active project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkFields' }
+      responses:
+        '201':
+          description: Created milestone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MilestoneDetail' }
+        '400': { description: Invalid fields or inactive project }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '404': { description: Project not found }
+        '422': { description: Invalid JSON field type }
+  /api/projects/{id}/milestones/{milestone}:
+    parameters:
+      - { $ref: '#/components/parameters/ProjectId' }
+      - { name: milestone, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Read milestone details and activity
+      responses:
+        '200':
+          description: Milestone details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MilestoneDetail' }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role required }
+        '404': { description: Milestone not found in project }
+    put:
+      summary: Update a milestone or transition its status with the current version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/WorkFields' }
+                - { $ref: '#/components/schemas/WorkEdit' }
+                - type: object
+                  properties:
+                    status: { $ref: '#/components/schemas/MilestoneStatus' }
+      responses:
+        '200':
+          description: Updated milestone
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MilestoneDetail' }
+        '400': { description: Invalid fields, transition, project status or closure }
+        '401': { description: Authenticated MFA session required }
+        '403': { description: Staff role or trusted browser origin required }
+        '404': { description: Project or milestone not found }
+        '409': { description: Stale milestone version }
+        '422': { description: Invalid JSON field type or enum value }
 components:
   parameters:
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
     TicketId:
       name: id
       in: path
@@ -497,6 +677,119 @@ components:
       properties:
         id: { type: integer, format: int64 }
         username: { type: string }
+    ProjectStatus:
+      type: string
+      enum: [planned, in_progress, on_hold, completed, cancelled]
+    MilestoneStatus:
+      type: string
+      enum: [planned, in_progress, completed, cancelled]
+    Membership:
+      type: object
+      properties:
+        project_id: { type: integer, format: int64, minimum: 1, nullable: true }
+        milestone_id: { type: integer, format: int64, minimum: 1, nullable: true }
+    WorkFields:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, maxLength: 8000 }
+        deadline: { type: string, format: date, nullable: true }
+    ProjectFields:
+      allOf:
+        - { $ref: '#/components/schemas/WorkFields' }
+        - type: object
+          required: [priority]
+          properties:
+            priority: { type: string, enum: [low, medium, high, urgent] }
+            start_date: { type: string, format: date, nullable: true }
+            assignee_ids:
+              type: array
+              maxItems: 2
+              uniqueItems: true
+              items: { type: integer, format: int64, minimum: 1 }
+    WorkEdit:
+      type: object
+      required: [version, status]
+      properties:
+        version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/ProjectStatus' }
+        cancellation_reason: { type: string, nullable: true, maxLength: 1000 }
+    WorkSummary:
+      type: object
+      required: [id, title, version, deadline, status, eligible_tasks, done_tasks, overdue, completed_by, completed_at]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        version: { type: integer }
+        deadline: { type: string, format: date, nullable: true }
+        status: { $ref: '#/components/schemas/ProjectStatus' }
+        eligible_tasks: { type: integer, minimum: 0, description: Non-cancelled top-level tasks }
+        done_tasks: { type: integer, minimum: 0 }
+        overdue: { type: boolean }
+        completed_by: { type: integer, format: int64, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        completer: { type: string, nullable: true }
+        cancellation_reason: { type: string, nullable: true }
+    Project:
+      allOf:
+        - { $ref: '#/components/schemas/WorkSummary' }
+        - type: object
+          required: [reference, priority, assignees, start_date]
+          properties:
+            reference: { type: string, example: PRJ-000001 }
+            priority: { type: string, enum: [low, medium, high, urgent] }
+            start_date: { type: string, format: date, nullable: true }
+            assignees:
+              type: array
+              items: { $ref: '#/components/schemas/TaskAssignee' }
+    Milestone:
+      allOf:
+        - { $ref: '#/components/schemas/WorkSummary' }
+        - type: object
+          required: [project_id]
+          properties:
+            project_id: { type: integer, format: int64 }
+            status: { $ref: '#/components/schemas/MilestoneStatus' }
+    WorkDetail:
+      type: object
+      required: [description, allowed_statuses, closure_blocked, activity]
+      properties:
+        description: { type: string }
+        allowed_statuses:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectStatus' }
+        closure_blocked: { type: boolean, description: The scope contains unfinished tasks or milestones }
+        activity:
+          type: array
+          items:
+            type: object
+            properties:
+              event: { type: string, enum: [created, edited, status_changed, completed, reopened, cancelled, task_membership_changed] }
+              actor: { type: string }
+              occurred_at: { type: string, format: date-time }
+              details:
+                type: object
+                properties:
+                  previous_status: { type: string, nullable: true }
+                  snapshot: { type: object }
+                  task_id: { type: integer, format: int64 }
+                  previous_membership: { $ref: '#/components/schemas/Membership' }
+                  new_membership: { $ref: '#/components/schemas/Membership' }
+    ProjectDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Project' }
+        - { $ref: '#/components/schemas/WorkDetail' }
+        - type: object
+          required: [milestones]
+          properties:
+            milestones:
+              type: array
+              items: { $ref: '#/components/schemas/Milestone' }
+    MilestoneDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Milestone' }
+        - { $ref: '#/components/schemas/WorkDetail' }
     RelatedTask:
       type: object
       required: [id, title, status]
@@ -530,6 +823,21 @@ components:
         deadline: { type: string, format: date, nullable: true }
         overdue: { type: boolean }
         parent_id: { type: integer, format: int64, nullable: true }
+        project:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer, format: int64 }
+            title: { type: string }
+            reference: { type: string }
+            status: { $ref: '#/components/schemas/ProjectStatus' }
+        milestone:
+          type: object
+          nullable: true
+          properties:
+            id: { type: integer, format: int64 }
+            title: { type: string }
+            status: { $ref: '#/components/schemas/MilestoneStatus' }
         blocked: { type: boolean, description: An active task has at least one prerequisite outside Done }
         child_count: { type: integer, minimum: 0 }
         eligible_children: { type: integer, minimum: 0, description: Direct children excluding Cancelled records }
@@ -584,7 +892,7 @@ components:
                   actor: { type: string }
                   actor_id: { type: integer, format: int64 }
                   occurred_at: { type: string, format: date-time }
-                  event: { type: string, enum: [created, edited, status_changed, completed, reopened, cancelled, subtask_added, prerequisites_changed] }
+                  event: { type: string, enum: [created, edited, status_changed, completed, reopened, cancelled, subtask_added, prerequisites_changed, membership_changed] }
                   previous_status: { type: string, nullable: true }
                   snapshot: { type: object, description: Stored task data after the event including assignees }
                   relationship_change:
@@ -592,6 +900,9 @@ components:
                     nullable: true
                     properties:
                       child_id: { type: integer, format: int64 }
+                      task_id: { type: integer, format: int64 }
+                      previous_membership: { $ref: '#/components/schemas/Membership' }
+                      new_membership: { $ref: '#/components/schemas/Membership' }
                       before:
                         type: array
                         items: { type: integer, format: int64 }

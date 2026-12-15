@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { projectBrowserWorkflow } from "./projects-browser-scenario.mjs";
 import {
   taskBrowserWorkflow,
   taskExpandedHistoryReflow,
@@ -63,6 +64,14 @@ test(
   { timeout: 60_000 },
   async () => {
     await taskRelationshipWorkflow(browser, frontend.origin, password);
+  },
+);
+
+test(
+  "projects, milestones and inherited task filters share the same records",
+  { timeout: 60_000 },
+  async () => {
+    await projectBrowserWorkflow(browser, frontend.origin, password);
   },
 );
 

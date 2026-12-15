@@ -31,6 +31,15 @@ Assignments may be individual or joint. Attribute actual contributions, not assi
 - Finish-to-start dependencies require all direct prerequisites to be Done before a task can move to In Progress or Done. Active tasks with unsatisfied prerequisites show as blocked and remain editable. Reopening a prerequisite changes blocking without changing dependent statuses. A cancelled prerequisite stays unsatisfied until the link is removed. Self-links and cycles across dependency and hierarchy edges are prohibited.
 - List and Kanban use the same records and filters. The completion counter counts matching Done top-level tasks across pages. Subtask completion attribution remains available for future reporting.
 
+### Projects and Milestones, Daily Operations Slice 3
+
+- Projects have a stable reference, title, description, priority, up to two independent IT staff assignees, and optional all-day start and deadline dates. Milestones belong to one project and have a title, description and optional deadline. Project, milestone and task dates are independent.
+- Projects start Planned and can move to In Progress or On Hold. In Progress and On Hold allow movement between them. Milestones start Planned and can move to In Progress. Planned and On Hold projects permit task and milestone work.
+- Active projects and milestones can complete or cancel manually after all member top-level tasks are Done or Cancelled. Project closure also requires all milestones to be Completed or Cancelled. Cancellation requires a reason. Completed scopes reopen to In Progress in project, milestone, task and subtask order where applicable. Cancelled records are terminal. Record actors and timestamps for completion and preserve prior history.
+- Only active top-level tasks can join, move within or between, or leave active project and milestone scopes. Subtasks inherit membership and keep their own assignments. Membership changes preserve Task dependencies and completion attribution. Prerequisites can cross projects.
+- Progress counts Done top-level tasks among non-cancelled top-level tasks. Completed tasks belonging to a milestone contribute once to each relevant rollup. Empty and all-cancelled scopes display No eligible tasks and can be completed manually. Overdue indicators use Asia/Manila dates.
+- Project listing and details expose status, priority, assignment, deadlines, progress and history as applicable. Task Details, List and Kanban show effective membership. Membership and lifecycle changes commit with actor-attributed activity and audit.
+
 Nonfunctional baseline:
 - Local individual accounts, TOTP MFA, recovery codes, Argon2id, RBAC; both staff administrators and operators; backend permission checks; no self-approval when independent review required.
 - Internal HTTPS, authorized IT clients only, no internet exposure; dedicated database and persistent volumes.

@@ -1,3 +1,5 @@
+import type { Membership, MilestoneLink, ProjectLink } from "../projects/api";
+
 export const statuses = {
   open: "Open",
   in_progress: "In Progress",
@@ -40,6 +42,8 @@ export type TaskSummary = Pick<Fields, "title" | "priority" | "deadline"> & {
   eligible_children: number;
   done_children: number;
   blocked: boolean;
+  project?: ProjectLink | null;
+  milestone?: MilestoneLink | null;
 };
 
 export type RelatedTask = Pick<TaskSummary, "id" | "title" | "status">;
@@ -59,6 +63,7 @@ export const activityNames = {
   cancelled: "Cancelled",
   subtask_added: "Subtask added",
   prerequisites_changed: "Prerequisites changed",
+  membership_changed: "Project membership changed",
 } as const;
 
 export type TaskDetail = TaskSummary & {
@@ -87,6 +92,8 @@ export type TaskDetail = TaskSummary & {
       child_id?: number;
       before?: number[];
       after?: number[];
+      previous_membership?: Membership;
+      new_membership?: Membership;
     } | null;
   }[];
 };

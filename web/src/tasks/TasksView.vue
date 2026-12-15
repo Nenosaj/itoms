@@ -8,6 +8,8 @@ import {
   watchPostEffect,
 } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import ProjectPicker from "../projects/ProjectPicker.vue";
+import { membershipLabel, type Membership } from "../projects/api";
 import TaskForm from "./TaskForm.vue";
 import TaskPrerequisites from "./TaskPrerequisites.vue";
 import {
@@ -44,6 +46,12 @@ const page = ref<TaskPage>();
 const task = ref<TaskDetail>();
 const assignees = ref<Assignee[]>();
 const relationshipsAvailable = ref(false);
+const projectsAvailable = ref(false);
+const noMembership = { project_id: null, milestone_id: null };
+const filterMembership = ref<Membership>({ ...noMembership });
+const appliedMembership = ref<Membership>({ ...noMembership });
+const formMembership = ref<Membership>({ ...noMembership });
+const editingMembership = ref(false);
 const view = ref<"list" | "kanban">("list");
 const loading = ref(true);
 const saving = ref(false);
@@ -60,8 +68,18 @@ const taskHeading = ref<HTMLElement>();
 const focusAfterSave = ref<number>();
 let currentLoad: AbortController | undefined;
 
-const isList = computed(() => props.route === "");
-const creating = computed(() => props.route === "new");
+const path = computed(() => props.route.split("?")[0]);
+const isList = computed(() => path.value === "");
+const creating = computed(() => path.value === "new");
+const canChangeMembership = computed(
+  () =>
+    task.value &&
+    task.value.parent_id === null &&
+    !["done", "cancelled"].includes(task.value.status) &&
+    ![task.value.project?.status, task.value.milestone?.status].some(
+      (status) => status === "completed" || status === "cancelled",
+    ),
+);
 const canAddSubtask = computed(
   () =>
     task.value &&
@@ -94,12 +112,14 @@ watch(
       const options = await request<{
         assignees: Assignee[];
         task_relationships?: boolean;
+        task_projects?: boolean;
       }>("/options", {
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
         assignees.value = options.assignees;
         relationshipsAvailable.value = options.task_relationships === true;
+        projectsAvailable.value = options.task_projects === true;
       }
     } catch (cause) {
       if (!controller.signal.aborted) optionsError.value = describe(cause);
@@ -117,13 +137,16 @@ async function load(number = 1) {
   errorBlockers.value = [];
   stale.value = false;
   editing.value = false;
+  editingMembership.value = false;
   creatingSubtask.value = false;
-  const route = props.route;
+  const route = path.value;
   try {
     if (!route) {
       const query = new URLSearchParams({ page: String(number) });
       for (const [key, value] of Object.entries(applied))
         if (value.trim()) query.set(key, value.trim());
+      for (const [key, value] of Object.entries(appliedMembership.value))
+        if (value !== null) query.set(key, String(value));
       const result = await request<TaskPage>("?" + query, {
         signal: controller.signal,
       });
@@ -144,7 +167,7 @@ async function load(number = 1) {
 
 watch(
   () => props.route,
-  () => {
+  (route, previous) => {
     if (props.route !== String(focusAfterSave.value)) {
       focusAfterSave.value = undefined;
     }
@@ -152,6 +175,16 @@ watch(
     task.value = undefined;
     savingPrerequisites.value = false;
     notice.value = "";
+    const query = new URLSearchParams(route.split("?")[1]);
+    const requested = {
+      project_id: Number(query.get("project_id")) || null,
+      milestone_id: Number(query.get("milestone_id")) || null,
+    };
+    if (isList.value && (route.includes("?") || previous?.includes("?"))) {
+      filterMembership.value = requested;
+      appliedMembership.value = requested;
+    }
+    formMembership.value = requested;
     void load();
   },
   { immediate: true },
@@ -174,12 +207,14 @@ onUnmounted(() => currentLoad?.abort());
 
 function applyFilters() {
   applied = { ...filters };
+  appliedMembership.value = { ...filterMembership.value };
   page.value = undefined;
   void load();
 }
 
 function clearFilters() {
   Object.assign(filters, defaults);
+  filterMembership.value = { ...noMembership };
   applyFilters();
 }
 
@@ -215,7 +250,10 @@ async function save(fields: Fields, status: Status, reason: string | null) {
                     parent_id: parent.id,
                     parent_version: parent.version,
                   }
-                : fields,
+                : {
+                    ...fields,
+                    ...(projectsAvailable.value ? formMembership.value : {}),
+                  },
             ),
           );
     if (props.route !== route) return;
@@ -232,6 +270,46 @@ async function save(fields: Fields, status: Status, reason: string | null) {
       error.value = describe(cause);
       stale.value = cause instanceof TaskError && cause.status === 409;
       errorBlockers.value = cause instanceof TaskError ? cause.blockedBy : [];
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+function startMembershipEdit() {
+  formMembership.value = {
+    project_id: task.value?.project?.id ?? null,
+    milestone_id: task.value?.milestone?.id ?? null,
+  };
+  error.value = "";
+  errorBlockers.value = [];
+  editingMembership.value = true;
+}
+
+async function saveMembership() {
+  const current = task.value;
+  if (saving.value || stale.value || !current) return;
+  const route = props.route;
+  saving.value = true;
+  error.value = "";
+  notice.value = "";
+  try {
+    const result = await request<TaskDetail>(
+      `/${current.id}/membership`,
+      jsonBody("PUT", {
+        version: current.version,
+        membership: formMembership.value,
+      }),
+    );
+    if (props.route !== route) return;
+    task.value = result;
+    editingMembership.value = false;
+    focusAfterSave.value = result.id;
+    notice.value = "Project membership saved.";
+  } catch (cause) {
+    if (props.route === route) {
+      error.value = describe(cause);
+      stale.value = cause instanceof TaskError && cause.status === 409;
     }
   } finally {
     saving.value = false;
@@ -266,6 +344,7 @@ async function save(fields: Fields, status: Status, reason: string | null) {
         v-else-if="
           task?.allowed_statuses.length &&
           !editing &&
+          !editingMembership &&
           !creatingSubtask &&
           !loading
         "
@@ -375,7 +454,7 @@ async function save(fields: Fields, status: Status, reason: string | null) {
           <label for="task-filter-kind">Task type filter</label>
           <select id="task-filter-kind" v-model="filters.kind">
             <option value="">All task types</option>
-            <option value="standalone">Standalone</option>
+            <option value="standalone">Top-level without subtasks</option>
             <option value="parent">Parent</option>
             <option value="subtask">Subtask</option>
           </select>
@@ -388,6 +467,12 @@ async function save(fields: Fields, status: Status, reason: string | null) {
             <option value="false">Not blocked</option>
           </select>
         </div>
+        <ProjectPicker
+          v-if="projectsAvailable"
+          v-model="filterMembership"
+          prefix="task-filter-membership"
+          class="sm:col-span-2"
+        />
         <div class="flex flex-wrap items-end gap-2">
           <button class="task-primary" :disabled="loading">
             Apply task filters
@@ -497,6 +582,13 @@ async function save(fields: Fields, status: Status, reason: string | null) {
                 <p v-if="row.child_count" class="text-muted text-sm">
                   {{ progress(row) }}
                 </p>
+                <p v-if="row.project" class="text-muted text-sm wrap-anywhere">
+                  <a class="task-link" :href="'#projects/' + row.project.id"
+                    >{{ row.project.reference }} · {{ row.project.title }}</a
+                  ><template v-if="row.milestone">
+                    · {{ row.milestone.title }}</template
+                  >
+                </p>
               </li>
             </ul>
           </section>
@@ -532,7 +624,16 @@ async function save(fields: Fields, status: Status, reason: string | null) {
       :assignees="assignees"
       :busy="saving"
       @save="save"
-    />
+    >
+      <ProjectPicker
+        v-if="projectsAvailable"
+        v-model="formMembership"
+        prefix="task-create-membership"
+        active-only
+        :disabled="saving"
+        class="sm:col-span-2"
+      />
+    </TaskForm>
     <template v-if="task && !loading">
       <section
         v-if="creatingSubtask && assignees"
@@ -634,8 +735,80 @@ async function save(fields: Fields, status: Status, reason: string | null) {
         </dl>
       </section>
       <section
+        v-if="projectsAvailable && !creatingSubtask && !editing"
+        class="task-panel space-y-2"
+        aria-labelledby="task-membership"
+      >
+        <h2 id="task-membership" class="text-lg font-semibold">
+          Project membership
+        </h2>
+        <p v-if="task.project" class="wrap-anywhere">
+          <a class="task-link" :href="'#projects/' + task.project.id"
+            >{{ task.project.reference }} · {{ task.project.title }}</a
+          >
+          <template v-if="task.milestone">
+            ·
+            <a
+              class="task-link"
+              :href="
+                '#projects/' +
+                task.project.id +
+                '/milestones/' +
+                task.milestone.id
+              "
+              >{{ task.milestone.title }}</a
+            >
+          </template>
+        </p>
+        <p v-else class="text-muted">No project.</p>
+        <p v-if="task.parent_id" class="text-muted text-sm">
+          Membership follows the parent task.
+        </p>
+        <form
+          v-if="editingMembership"
+          class="space-y-2"
+          @submit.prevent="saveMembership"
+        >
+          <ProjectPicker
+            v-model="formMembership"
+            prefix="task-edit-membership"
+            active-only
+            autofocus
+            :disabled="saving || stale"
+          />
+          <div class="flex flex-wrap gap-2">
+            <button class="task-primary" :disabled="saving || stale">
+              Save membership
+            </button>
+            <button
+              type="button"
+              class="task-secondary"
+              :disabled="saving"
+              @click="
+                editingMembership = false;
+                error = '';
+                taskHeading?.focus();
+              "
+            >
+              Cancel membership edit
+            </button>
+          </div>
+        </form>
+        <button
+          v-else-if="canChangeMembership"
+          type="button"
+          class="task-secondary"
+          :disabled="savingPrerequisites || saving"
+          @click="startMembershipEdit"
+        >
+          Change project membership
+        </button>
+      </section>
+      <section
         v-if="
-          !creatingSubtask && (task.child_count || (canAddSubtask && !editing))
+          !creatingSubtask &&
+          (task.child_count ||
+            (canAddSubtask && !editing && !editingMembership))
         "
         class="task-panel space-y-3"
         aria-labelledby="task-subtasks"
@@ -656,7 +829,7 @@ async function save(fields: Fields, status: Status, reason: string | null) {
         </ul>
         <p v-else class="text-muted text-sm">No subtasks.</p>
         <button
-          v-if="canAddSubtask && !editing"
+          v-if="canAddSubtask && !editing && !editingMembership"
           type="button"
           class="task-secondary"
           :disabled="!assignees || savingPrerequisites"
@@ -669,7 +842,7 @@ async function save(fields: Fields, status: Status, reason: string | null) {
         v-if="relationshipsAvailable && !creatingSubtask"
         :key="task.id"
         :task="task"
-        :editable="!editing"
+        :editable="!editing && !editingMembership"
         @updated="task = $event"
         @saving="savingPrerequisites = $event"
         @reload="load()"
@@ -697,6 +870,21 @@ async function save(fields: Fields, status: Status, reason: string | null) {
               >
                 Subtask #{{ activity.relationship_change.child_id }}
               </a>
+            </p>
+            <p
+              v-else-if="
+                activity.relationship_change?.previous_membership &&
+                activity.relationship_change.new_membership
+              "
+              class="text-sm wrap-anywhere"
+            >
+              {{
+                membershipLabel(
+                  activity.relationship_change.previous_membership,
+                )
+              }}
+              →
+              {{ membershipLabel(activity.relationship_change.new_membership) }}
             </p>
             <p
               v-else-if="activity.relationship_change?.after"

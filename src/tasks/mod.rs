@@ -1,4 +1,5 @@
 use crate::auth::{self, Auth, Staff};
+use crate::projects::{self, Membership};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State},
@@ -17,15 +18,17 @@ use relationships::RelationshipState;
 #[cfg(test)]
 mod tests;
 
-type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
-enum Error {
+pub(crate) enum Error {
     Auth(auth::Error),
     Invalid(&'static str),
     Blocked(Vec<(i64, String, String)>),
     Missing,
     Stale,
+    MissingProject,
+    StaleProject,
     Internal,
 }
 
@@ -59,14 +62,16 @@ impl IntoResponse for Error {
                     .into_response();
             }
             Self::Missing => (StatusCode::NOT_FOUND, "Task not found."),
+            Self::MissingProject => (StatusCode::NOT_FOUND, "Project or milestone not found."),
+            Self::StaleProject => (
+                StatusCode::CONFLICT,
+                "This project or milestone changed. Reload before saving.",
+            ),
             Self::Stale => (
                 StatusCode::CONFLICT,
                 "This task changed. Reload it before saving.",
             ),
-            Self::Internal => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Task service unavailable.",
-            ),
+            Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "Service unavailable."),
         };
         (status, Json(json!({ "error": error }))).into_response()
     }
@@ -77,6 +82,7 @@ pub(crate) fn routes() -> Router<Arc<Auth>> {
         .route("/api/tasks", get(list).post(create))
         .route("/api/tasks/options", get(options))
         .route("/api/tasks/{id}", get(detail).put(update))
+        .route("/api/tasks/{id}/membership", put(update_membership))
         .route(
             "/api/tasks/{id}/prerequisites",
             put(relationships::update_prerequisites),
@@ -133,7 +139,7 @@ impl Status {
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Priority {
+pub(crate) enum Priority {
     Low,
     Medium,
     High,
@@ -141,7 +147,7 @@ enum Priority {
 }
 
 impl Priority {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Low => "low",
             Self::Medium => "medium",
@@ -193,7 +199,7 @@ impl Fields {
     }
 }
 
-fn valid_date(value: &str) -> bool {
+pub(crate) fn valid_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10
         || bytes[4] != b'-'
@@ -242,6 +248,8 @@ struct Create {
     parent_id: Option<i64>,
     parent_version: Option<i32>,
     #[serde(flatten)]
+    membership: Membership,
+    #[serde(flatten)]
     fields: Fields,
 }
 
@@ -263,6 +271,8 @@ struct Filters {
     overdue: Option<bool>,
     blocked: Option<bool>,
     kind: Option<TaskKind>,
+    project_id: Option<i64>,
+    milestone_id: Option<i64>,
     page: Option<i32>,
 }
 
@@ -272,7 +282,7 @@ fn decode(value: String) -> Result<Value> {
 
 async fn options(State(auth): State<Arc<Auth>>, _staff: Staff) -> Result<Json<Value>> {
     let value: String = sqlx::query_scalar(
-        "SELECT jsonb_build_object('task_relationships', true, 'assignees', COALESCE(
+        "SELECT jsonb_build_object('task_relationships', true, 'task_projects', true, 'assignees', COALESCE(
             jsonb_agg(jsonb_build_object('id', id, 'username', username) ORDER BY username, id),
             '[]'::jsonb))::text FROM auth_users WHERE role IN ('admin', 'operator')",
     )
@@ -287,7 +297,11 @@ async fn list(
     Query(filters): Query<Filters>,
 ) -> Result<Json<Value>> {
     let page = filters.page.unwrap_or(1);
-    if !(1..=10_000).contains(&page) || filters.q.chars().count() > 160 || filters.q.contains('\0')
+    if !(1..=10_000).contains(&page)
+        || filters.q.chars().count() > 160
+        || filters.q.contains('\0')
+        || filters.project_id.is_some_and(|id| id <= 0)
+        || filters.milestone_id.is_some_and(|id| id <= 0)
     {
         return Err(Error::Invalid("Invalid task filters."));
     }
@@ -306,8 +320,9 @@ async fn list(
     let value: String = sqlx::query_scalar(
         "WITH filtered AS (
             SELECT t.id, t.status, t.updated_at, r.parent_id, r.blocked,
-                   r.child_count, r.eligible_children, r.done_children
+                   r.child_count, r.eligible_children, r.done_children, m.project, m.milestone
             FROM tasks t JOIN task_relationship_state r USING (id)
+            JOIN task_project_membership m USING (id)
             WHERE ($1 = '' OR strpos(lower(concat_ws(' ', t.title, t.description)), lower($1)) > 0)
             AND ($2::text IS NULL OR t.status = $2)
             AND ($3::text IS NULL OR t.priority = $3)
@@ -319,6 +334,8 @@ async fn list(
             AND ($10::text IS NULL OR CASE WHEN r.parent_id IS NOT NULL THEN 'subtask'
                                           WHEN r.child_count > 0 THEN 'parent'
                                           ELSE 'standalone' END = $10)
+            AND ($11::bigint IS NULL OR m.project_id=$11)
+            AND ($12::bigint IS NULL OR m.milestone_id=$12)
         ), paged_window AS (
             SELECT * FROM filtered ORDER BY updated_at DESC, id DESC LIMIT 26 OFFSET $7
         ), page_rows AS (
@@ -327,7 +344,8 @@ async fn list(
         SELECT jsonb_build_object(
             'items', COALESCE((SELECT jsonb_agg((to_jsonb(t) - 'description') || jsonb_build_object(
                  'parent_id', p.parent_id, 'blocked', p.blocked, 'child_count', p.child_count,
-                 'eligible_children', p.eligible_children, 'done_children', p.done_children)
+                 'eligible_children', p.eligible_children, 'done_children', p.done_children,
+                 'project', p.project, 'milestone', p.milestone)
                  ORDER BY p.updated_at DESC, p.id DESC)
                  FROM page_rows p JOIN task_display t ON t.id = p.id), '[]'::jsonb),
             'completed_count', (SELECT count(*) FROM filtered WHERE status = 'done' AND parent_id IS NULL),
@@ -343,6 +361,7 @@ async fn list(
             TaskKind::Parent => "parent",
             TaskKind::Subtask => "subtask",
         }))
+        .bind(filters.project_id).bind(filters.milestone_id)
         .fetch_one(&auth.pool).await?;
     Ok(Json(decode(value)?))
 }
@@ -350,7 +369,9 @@ async fn list(
 async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
     let row: String = sqlx::query_scalar(
         "SELECT (to_jsonb(t) || (to_jsonb(r) - 'id' - 'parent_status' - 'active_children') || jsonb_build_object(
-            'relationship_state', to_jsonb(r),
+            'relationship_state', to_jsonb(r) || jsonb_build_object(
+                'project_status', m.project_status, 'milestone_status', m.milestone_status),
+            'project', m.project, 'milestone', m.milestone,
             'parent', (SELECT jsonb_build_object('id', p.id, 'title', p.title, 'status', p.status)
                        FROM tasks p WHERE p.id=r.parent_id),
             'children', COALESCE((
@@ -364,7 +385,8 @@ async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
             'activity', COALESCE((
             SELECT jsonb_agg(to_jsonb(h) || jsonb_build_object('actor', u.username) ORDER BY h.id DESC)
             FROM task_activity h JOIN auth_users u ON u.id = h.actor_id WHERE h.task_id = t.id
-        ), '[]'::jsonb)))::text FROM task_display t JOIN task_relationship_state r USING (id) WHERE t.id = $1",
+        ), '[]'::jsonb)))::text FROM task_display t JOIN task_relationship_state r USING (id)
+            JOIN task_project_membership m USING (id) WHERE t.id = $1",
     ).bind(id).fetch_optional(conn).await?.ok_or(Error::Missing)?;
     let mut task = decode(row)?;
     let status: Status =
@@ -432,8 +454,9 @@ async fn record(
 ) -> Result<()> {
     sqlx::query(
         "INSERT INTO task_activity(task_id, actor_id, event, previous_status, snapshot, relationship_change)
-         SELECT t.id, $2, $3, $4, (to_jsonb(t) - 'overdue') || jsonb_build_object('parent_id', base.parent_id), $5
-         FROM task_display t JOIN tasks base USING (id) WHERE t.id = $1",
+         SELECT t.id, $2, $3, $4, (to_jsonb(t) - 'overdue') || jsonb_build_object(
+            'parent_id', base.parent_id, 'project_id', m.project_id, 'milestone_id', m.milestone_id), $5
+         FROM task_display t JOIN tasks base USING (id) JOIN task_project_membership m USING (id) WHERE t.id = $1",
     )
     .bind(id)
     .bind(actor)
@@ -451,9 +474,12 @@ async fn record(
     Ok(())
 }
 
-async fn write_transaction<'a>(auth: &'a Auth, staff: &Staff) -> Result<Transaction<'a, Postgres>> {
+pub(crate) async fn write_transaction<'a>(
+    auth: &'a Auth,
+    staff: &Staff,
+) -> Result<Transaction<'a, Postgres>> {
     let mut tx = auth.pool.begin().await?;
-    // All Task writes share this lock, including lifecycle changes that affect other tasks.
+    // Task and Project writes share this lock before taking any row locks.
     sqlx::query("SELECT pg_advisory_xact_lock(484850509, 1)")
         .execute(&mut *tx)
         .await?;
@@ -464,11 +490,12 @@ async fn write_transaction<'a>(auth: &'a Auth, staff: &Staff) -> Result<Transact
 struct LockedTask {
     status: Status,
     parent_id: Option<i64>,
+    membership: Membership,
 }
 
 async fn lock_task(conn: &mut PgConnection, id: i64, version: i32) -> Result<LockedTask> {
-    let (current, status, parent_id): (i32, String, Option<i64>) =
-        sqlx::query_as("SELECT version, status, parent_id FROM tasks WHERE id=$1 FOR UPDATE")
+    let (current, status, parent_id, project_id, milestone_id): (i32, String, Option<i64>, Option<i64>, Option<i64>) =
+        sqlx::query_as("SELECT version, status, parent_id, project_id, milestone_id FROM tasks WHERE id=$1 FOR UPDATE")
             .bind(id)
             .fetch_optional(conn)
             .await?
@@ -477,7 +504,14 @@ async fn lock_task(conn: &mut PgConnection, id: i64, version: i32) -> Result<Loc
         return Err(Error::Stale);
     }
     let status = serde_json::from_value(Value::String(status)).map_err(|_| Error::Internal)?;
-    Ok(LockedTask { status, parent_id })
+    Ok(LockedTask {
+        status,
+        parent_id,
+        membership: Membership {
+            project_id,
+            milestone_id,
+        },
+    })
 }
 
 async fn touch_task(conn: &mut PgConnection, id: i64) -> Result<()> {
@@ -495,7 +529,14 @@ async fn create(
 ) -> Result<(StatusCode, Json<Value>)> {
     let fields = &mut input.fields;
     fields.validate()?;
+    let membership = input.membership;
+    if input.parent_id.is_some() && membership != Membership::default() {
+        return Err(Error::Invalid(
+            "Subtasks inherit project and milestone membership from their parent.",
+        ));
+    }
     let mut tx = write_transaction(&auth, &staff).await?;
+    membership.check(&mut tx).await?;
     let parent = match (input.parent_id, input.parent_version) {
         (None, None) => None,
         (Some(id), Some(version)) if id > 0 && version > 0 => {
@@ -514,8 +555,8 @@ async fn create(
         }
     };
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO tasks(title, description, priority, deadline, created_by, parent_id)
-         VALUES ($1, $2, $3, $4::text::date, $5, $6) RETURNING id",
+        "INSERT INTO tasks(title, description, priority, deadline, created_by, parent_id, project_id, milestone_id)
+         VALUES ($1, $2, $3, $4::text::date, $5, $6, $7, $8) RETURNING id",
     )
     .bind(&fields.title)
     .bind(&fields.description)
@@ -523,10 +564,20 @@ async fn create(
     .bind(&fields.deadline)
     .bind(staff.id)
     .bind(input.parent_id)
+    .bind(membership.project_id)
+    .bind(membership.milestone_id)
     .fetch_one(&mut *tx)
     .await?;
     assign(&mut tx, id, &fields.assignee_ids).await?;
-    record(&mut tx, id, staff.id, "created", None, None).await?;
+    let before = Membership::default();
+    let change = if before == membership {
+        None
+    } else {
+        let change = projects::membership_change(id, before, membership);
+        projects::record_membership(&mut tx, staff.id, before, membership, &change).await?;
+        Some(change)
+    };
+    record(&mut tx, id, staff.id, "created", None, change).await?;
     if let Some((parent_id, status)) = parent {
         touch_task(&mut tx, parent_id).await?;
         record(
@@ -613,4 +664,46 @@ async fn update(
     let task = read_detail(&mut tx, id).await?;
     tx.commit().await?;
     Ok(task)
+}
+
+#[derive(Deserialize)]
+struct MembershipEdit {
+    version: i32,
+    membership: Membership,
+}
+
+async fn update_membership(
+    State(auth): State<Arc<Auth>>,
+    staff: Staff,
+    Path(id): Path<i64>,
+    Json(input): Json<MembershipEdit>,
+) -> Result<Json<Value>> {
+    let mut tx = write_transaction(&auth, &staff).await?;
+    let task = lock_task(&mut tx, id, input.version).await?;
+    if task.parent_id.is_some() || !task.status.is_active() {
+        return Err(Error::Invalid(
+            "Only active top-level tasks can change project membership.",
+        ));
+    }
+    let next = input.membership;
+    if task.membership != next {
+        task.membership.check(&mut tx).await?;
+        next.check(&mut tx).await?;
+        sqlx::query("UPDATE tasks SET project_id=$2, milestone_id=$3, version=version+1, updated_at=clock_timestamp() WHERE id=$1")
+            .bind(id).bind(next.project_id).bind(next.milestone_id).execute(&mut *tx).await?;
+        let change = projects::membership_change(id, task.membership, next);
+        projects::record_membership(&mut tx, staff.id, task.membership, next, &change).await?;
+        record(
+            &mut tx,
+            id,
+            staff.id,
+            "membership_changed",
+            Some(task.status),
+            Some(change),
+        )
+        .await?;
+    }
+    let result = read_detail(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(result)
 }

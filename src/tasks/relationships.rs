@@ -30,21 +30,20 @@ pub(super) struct RelationshipState {
     parent_status: Option<String>,
     active_children: i64,
     blocked: bool,
+    project_status: Option<String>,
+    milestone_status: Option<String>,
 }
 
 impl RelationshipState {
     pub(super) async fn read(conn: &mut PgConnection, id: i64) -> Result<Self> {
-        let (parent_status, active_children, blocked) = sqlx::query_as(
-            "SELECT parent_status, active_children, blocked FROM task_relationship_state WHERE id=$1",
+        let state: Value = sqlx::query_scalar(
+            "SELECT to_jsonb(r) || jsonb_build_object('project_status',m.project_status,'milestone_status',m.milestone_status)
+             FROM task_relationship_state r JOIN task_project_membership m USING (id) WHERE r.id=$1",
         )
         .bind(id)
         .fetch_one(conn)
         .await?;
-        Ok(Self {
-            parent_status,
-            active_children,
-            blocked,
-        })
+        serde_json::from_value(state).map_err(|_| Error::Internal)
     }
 
     pub(super) fn restriction(&self, current: Status, next: Status) -> Option<Restriction> {
@@ -52,6 +51,30 @@ impl RelationshipState {
             return None;
         }
         match (current, next) {
+            (Status::Done, Status::Open) if self.project_status.as_deref() == Some("cancelled") => {
+                Some(Restriction::Rule(
+                    "A task in a cancelled project cannot be reopened.",
+                ))
+            }
+            (Status::Done, Status::Open) if self.project_status.as_deref() == Some("completed") => {
+                Some(Restriction::Rule(
+                    "Reopen the project before reopening this task.",
+                ))
+            }
+            (Status::Done, Status::Open)
+                if self.milestone_status.as_deref() == Some("cancelled") =>
+            {
+                Some(Restriction::Rule(
+                    "A task in a cancelled milestone cannot be reopened.",
+                ))
+            }
+            (Status::Done, Status::Open)
+                if self.milestone_status.as_deref() == Some("completed") =>
+            {
+                Some(Restriction::Rule(
+                    "Reopen the milestone before reopening this task.",
+                ))
+            }
             (Status::Done, Status::Open) if self.parent_status.as_deref() == Some("cancelled") => {
                 Some(Restriction::Rule(
                     "A subtask of a cancelled parent cannot be reopened.",

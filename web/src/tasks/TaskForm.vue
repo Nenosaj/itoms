@@ -156,6 +156,7 @@ onMounted(() => {
         </label>
       </div>
     </fieldset>
+    <slot />
     <button class="task-primary w-fit" :disabled="busy">
       {{
         busy

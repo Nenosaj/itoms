@@ -1,5 +1,6 @@
 mod auth;
 mod health;
+mod projects;
 mod tasks;
 mod tickets;
 
