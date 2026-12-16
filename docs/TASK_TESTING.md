@@ -85,3 +85,9 @@ Independent acceptance reproduced three prerequisite UI defects before correctio
 - Run `node tests/tickets/run.mjs all` in an isolated verification environment. Only synthetic fixtures belong in the disposable database. See [OpenAPI](openapi.yaml) for the request and response shapes.
 
 Independent acceptance added two browser regression assertions. A milestone with a long project breadcrumb must reflow at 375 CSS pixels in both themes. A failed project search must show its error and hide the previous results until a search succeeds.
+
+## Slice 4 Calendar
+
+- `node tests/tickets/run.mjs rust` exercises the Calendar API and existing Ticket, Task and Project regressions against disposable PostgreSQL. Calendar coverage includes the five entry kinds, same-day Project markers, exclusive range ends, Manila midnight, status and assignment filtering, inherited membership, source edits, read isolation, staff sessions, and cursor paging.
+- `npm --prefix web test` covers date-only arithmetic, Monday-first weeks, year and leap-day boundaries, and the 30-day Agenda. `node --test web/tests/calendar.ui.test.mjs` checks keyboard date selection, filter retention, delayed responses, dense dates, and focus after source navigation and retry using synthetic API responses. The `ui` and `all` runner modes include these cases.
+- The live browser suite checks all five entry types, source links, filters across the views, and Calendar focus and data refresh after a real authenticated date edit. Independent Chrome DevTools checks covered period navigation, dense dates, loading and offline recovery, both themes, keyboard focus and accessible names, and reflow at 375, 768 and 1440 CSS pixels. The fixed-time PostgreSQL and JavaScript tests cover Manila midnight. See the [Calendar API contract](openapi.yaml) for date, filter and cursor behavior.

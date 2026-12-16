@@ -112,7 +112,9 @@ try {
         "--test",
         "--experimental-test-coverage",
         "--test-coverage-include=web/src/probes.ts",
+        "--test-coverage-include=web/src/calendar/dates.ts",
         "web/tests/probes.test.mjs",
+        "web/tests/calendar.test.mjs",
       ]);
     } else {
       check("npm", ["--prefix", "web", "test"]);
@@ -130,9 +132,17 @@ try {
     ]);
   }
   if (suite === "all" || suite === "ui") {
-    check("node", ["--test", "web/tests/tickets.ui.test.mjs"], {
-      overrides: { ITOMS_TEST_UI_COVERAGE: coverage ? "1" : "0" },
-    });
+    check(
+      "node",
+      [
+        "--test",
+        "web/tests/tickets.ui.test.mjs",
+        "web/tests/calendar.ui.test.mjs",
+      ],
+      {
+        overrides: { ITOMS_TEST_UI_COVERAGE: coverage ? "1" : "0" },
+      },
+    );
   }
   if (suite === "all" || suite === "browser") {
     check(

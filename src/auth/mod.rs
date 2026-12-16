@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "../calendar/integration.rs"]
+mod calendar_tests;
 mod crypto;
 #[cfg(test)]
 #[path = "../projects/integration.rs"]
@@ -129,6 +132,7 @@ fn routes(auth: Arc<Auth>) -> Router {
         .merge(crate::tickets::routes())
         .merge(crate::tasks::routes())
         .merge(crate::projects::routes())
+        .merge(crate::calendar::routes())
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn_with_state(
             auth.clone(),

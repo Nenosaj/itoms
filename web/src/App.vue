@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import AuthGate from "./AuthGate.vue";
+import CalendarView from "./calendar/CalendarView.vue";
 import StatusBadge from "./components/ui/StatusBadge.vue";
 import { check } from "./probes";
 import ProjectsView from "./projects/ProjectsView.vue";
@@ -9,7 +10,7 @@ import TicketsView from "./tickets/TicketsView.vue";
 
 const accountRevision = ref(0);
 const groups = {
-  Overview: ["Dashboard", "My Workspace", "Calendar"],
+  Overview: ["Dashboard", "My Workspace"],
   Operations: ["Problems", "Changes"],
   Governance: ["Preventive Maintenance", "Findings", "Risks"],
   Resources: ["Knowledge Base", "Application Hub"],
@@ -34,6 +35,19 @@ const showsProjects = computed(() =>
 );
 const projectRoute = computed(() =>
   locationHash.value.replace(/^#projects\/?/, ""),
+);
+const showsCalendar = computed(() =>
+  /^#calendar(?:\?|$)/.test(locationHash.value),
+);
+const calendarRoute = computed(() =>
+  locationHash.value.slice("#calendar".length),
+);
+const showsOverview = computed(
+  () =>
+    !showsTickets.value &&
+    !showsTasks.value &&
+    !showsProjects.value &&
+    !showsCalendar.value,
 );
 
 function navigate() {
@@ -78,17 +92,17 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
         <nav aria-label="Application" class="mt-6 text-sm">
           <a
             href="#overview"
-            :aria-current="
-              showsTickets || showsTasks || showsProjects ? undefined : 'page'
-            "
+            :aria-current="showsOverview ? 'page' : undefined"
             class="block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="
-              !showsTickets &&
-              !showsTasks &&
-              !showsProjects &&
-              'bg-teal-300/15 text-teal-200'
-            "
+            :class="showsOverview && 'bg-teal-300/15 text-teal-200'"
             >Development overview</a
+          >
+          <a
+            href="#calendar"
+            :aria-current="showsCalendar ? 'page' : undefined"
+            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="showsCalendar && 'bg-teal-300/15 text-teal-200'"
+            >Calendar</a
           >
           <a
             href="#tickets"
@@ -154,6 +168,11 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
         <ProjectsView
           v-else-if="showsProjects"
           :route="projectRoute"
+          :account-revision="accountRevision"
+        />
+        <CalendarView
+          v-else-if="showsCalendar"
+          :route="calendarRoute"
           :account-revision="accountRevision"
         />
         <div v-else class="mx-auto max-w-4xl">

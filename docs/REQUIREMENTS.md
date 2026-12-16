@@ -40,6 +40,12 @@ Assignments may be individual or joint. Attribute actual contributions, not assi
 - Progress counts Done top-level tasks among non-cancelled top-level tasks. Completed tasks belonging to a milestone contribute once to each relevant rollup. Empty and all-cancelled scopes display No eligible tasks and can be completed manually. Overdue indicators use Asia/Manila dates.
 - Project listing and details expose status, priority, assignment, deadlines, progress and history as applicable. Task Details, List and Kanban show effective membership. Membership and lifecycle changes commit with actor-attributed activity and audit.
 
+### Calendar, Daily Operations Slice 4
+
+- Calendar shows Task, Subtask, Project and Milestone deadlines and separate Project start markers. It reads the current source records. Date editing stays in source detail screens. Dates are all-day Asia/Manila dates. Only active deadlines before the current date are overdue.
+- Month opens to the current Manila month. Weeks start Monday. Agenda covers 30 days. All types and assignments are shown by default, with active and completed work visible. Cancelled work is available through the status filter.
+- Task and Subtask filters use each record's own assignments. A Milestone uses its Project's assignments for filtering. Joint assignments match either staff member without duplicating entries or attributing contributions. Subtasks show their inherited Project and Milestone context.
+
 Nonfunctional baseline:
 - Local individual accounts, TOTP MFA, recovery codes, Argon2id, RBAC; both staff administrators and operators; backend permission checks; no self-approval when independent review required.
 - Internal HTTPS, authorized IT clients only, no internet exposure; dedicated database and persistent volumes.

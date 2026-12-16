@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { calendarBrowserWorkflow } from "./calendar-browser-scenario.mjs";
 import { projectBrowserWorkflow } from "./projects-browser-scenario.mjs";
 import {
   taskBrowserWorkflow,
@@ -72,6 +73,14 @@ test(
   { timeout: 60_000 },
   async () => {
     await projectBrowserWorkflow(browser, frontend.origin, password);
+  },
+);
+
+test(
+  "Calendar links dated work to source records and reloads after an edit",
+  { timeout: 60_000 },
+  async () => {
+    await calendarBrowserWorkflow(browser, frontend.origin, password);
   },
 );
 

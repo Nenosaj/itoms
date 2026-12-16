@@ -1,5 +1,23 @@
 # Project status
 
+## Daily Operations Slice 4 — Calendar, 2026-12-16
+
+Implemented the approved Calendar plan on published `main` commit `1f3d81c38b6ea4062a15daf8f9611d4cc25d5b80`. Month, Monday-first Week and 30-day Agenda share staff, status and record-type filters, with date-only Asia/Manila handling. Entries distinguish starts, deadlines and terminal states, link to the source details, and keep dense dates compact. The read-only staff API uses the existing schema and a single statement per page. Subtasks show inherited membership, and milestones use their project's assignments for filtering. No migrations or dependencies were added.
+
+Verification passed 30 Rust and PostgreSQL tests, five frontend unit tests, and ten headless Chrome UI tests with synthetic responses (three Calendar and seven Ticket). Rust formatting, strict Clippy, both builds, frontend formatting, lint and type checking passed. The isolated PostgreSQL resources were removed. A synthetic 42-day query over 4,000 tasks took about 6–7 ms with and without the assignee filter. No date index was added.
+
+### Independent acceptance, 2026-12-16
+
+**Passed independent acceptance and ready for manual usability review.** Chrome DevTools verified all three views, period navigation, shared filters, 258 entries on one date, source-date edits, terminal and empty states, and offline recovery. All three views fit at 375, 768 and 1440 CSS pixels in both themes. Corrected two focus losses. Returning from a source record now focuses the Calendar heading, and retry keeps focus on the results status. Added automated coverage for both and a live Calendar source-edit workflow. Existing account form identifier warnings remain outside Calendar. Browser verification used Chrome.
+
+Final results were **54 passed, 0 failed, 0 skipped** across 30 Rust and PostgreSQL cases, five frontend unit cases, ten UI cases with synthetic responses, and nine live browser and HTTP cases. The live rerun passed after the new test limited its date assertion to Task Details. Ticket audit assertions, formatting, strict Clippy, lint, type checking and both builds passed. The 42-day query ran in about 6–7 ms on 4,000 synthetic tasks. The authenticated API returned 200 with `no-store`, anonymous access returned 401, and invalid ranges and write attempts returned 400 and 405 respectively.
+
+The [isolated Calendar review application](http://127.0.0.1:5174/#calendar) remained available with synthetic data. Health and readiness returned 200. The prior development application and database stayed in place, and the disposable regression resources were removed.
+
+### Formal development acceptance, 2026-12-16
+
+**Daily Operations Slice 4 — Calendar is formally accepted for development** following successful independent verification and satisfactory manual usability review. The publication checkpoint is based on `1f3d81c38b6ea4062a15daf8f9611d4cc25d5b80` and reuses the accepted results of **54 passed, 0 failed, 0 skipped**. Browser verification covered Chrome, and existing account form identifier warnings remain outside Calendar. Production deployment and Slice 5 require separate approval.
+
 ## Daily Operations Slice 3 — Projects and Milestones, 2026-12-15
 
 Implemented the approved slice on the published Slice 2 baseline `eaa4759d53f14926e9c79d73feb13badb8871024`. Projects have stable references, assignments, dates and a manual lifecycle. Milestones have their own deadlines, lifecycle and activity. Active top-level tasks can join, move or leave a project and optional milestone. Subtasks inherit membership. Project and milestone progress counts non-cancelled top-level work, and empty scopes show No eligible tasks.

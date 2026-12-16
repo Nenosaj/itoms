@@ -1,4 +1,5 @@
 mod auth;
+mod calendar;
 mod health;
 mod projects;
 mod tasks;
