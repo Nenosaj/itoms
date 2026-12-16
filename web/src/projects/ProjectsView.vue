@@ -2,6 +2,11 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import {
+  filtersFromHash,
+  listQuery,
+  updateListHash,
+} from "../operations/list-filters";
+import {
   dateTime,
   jsonBody,
   names,
@@ -23,6 +28,7 @@ import {
 } from "./api";
 
 const props = defineProps<{ route: string; accountRevision: number }>();
+const isList = computed(() => !props.route.split("?")[0]);
 const defaults = { q: "", status: "", priority: "", assignee: "", overdue: "" };
 const filters = reactive({ ...defaults });
 let applied = { ...defaults };
@@ -40,6 +46,7 @@ const stale = ref(false);
 const error = ref("");
 const notice = ref("");
 let pending: AbortController | undefined;
+let hashFiltered = false;
 let focusAfterNavigation = false;
 
 const projectId = computed(
@@ -97,10 +104,9 @@ async function load(number = 1) {
   const id = projectId.value;
   const nested = milestoneId.value;
   try {
-    if (!props.route) {
-      const params = new URLSearchParams({ page: String(number) });
-      for (const [key, value] of Object.entries(applied))
-        if (value.trim()) params.set(key, value.trim());
+    if (isList.value) {
+      const params = listQuery(applied);
+      params.set("page", String(number));
       const result = await projectRequest<ProjectPage>("?" + params, init);
       if (!controller.signal.aborted) page.value = result;
     } else if (id) {
@@ -132,11 +138,16 @@ async function load(number = 1) {
 }
 watch(
   () => props.route,
-  () => {
+  (route) => {
     page.value = undefined;
     project.value = undefined;
     milestone.value = undefined;
     notice.value = "";
+    if (isList.value && (route.includes("?") || hashFiltered)) {
+      hashFiltered = route.includes("?");
+      applied = filtersFromHash(route, defaults);
+      Object.assign(filters, applied);
+    }
     void load();
   },
   { immediate: true },
@@ -145,6 +156,7 @@ onUnmounted(() => pending?.abort());
 
 function apply() {
   applied = { ...filters };
+  if (updateListHash("projects", props.route, listQuery(applied))) return;
   void load();
 }
 
@@ -214,7 +226,7 @@ async function save(fields: object) {
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
         <a
-          v-if="route"
+          v-if="!isList"
           class="task-link wrap-anywhere"
           :href="isMilestone ? '#projects/' + projectId : '#projects'"
           >{{ isMilestone ? (project?.title ?? "Project") : "Projects" }}</a
@@ -236,7 +248,7 @@ async function save(fields: object) {
           {{ project.reference }}
         </p>
       </div>
-      <a v-if="!route" class="task-primary" href="#projects/new">New project</a>
+      <a v-if="isList" class="task-primary" href="#projects/new">New project</a>
       <button
         v-else-if="
           !loading &&
@@ -272,13 +284,13 @@ async function save(fields: object) {
         Reload
       </button>
     </div>
-    <div v-if="optionsError && (!route || editing || newProject)" role="alert">
+    <div v-if="optionsError && (isList || editing || newProject)" role="alert">
       {{ optionsError }}
       <button type="button" class="task-secondary" @click="retryOptions++">
         Retry assignees
       </button>
     </div>
-    <template v-if="!route">
+    <template v-if="isList">
       <form
         class="task-panel grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
         aria-label="Project filters"
@@ -297,6 +309,7 @@ async function save(fields: object) {
         <div>
           <label for="project-status-filter">Status</label>
           <select id="project-status-filter" v-model="filters.status">
+            <option value="active">Active statuses</option>
             <option value="">All statuses</option>
             <option
               v-for="(label, key) in projectStatuses"
@@ -319,6 +332,7 @@ async function save(fields: object) {
         <div>
           <label for="project-assignee-filter">Assignee</label>
           <select id="project-assignee-filter" v-model="filters.assignee">
+            <option value="mine">Assigned to me</option>
             <option value="">All assignees</option>
             <option value="unassigned">Unassigned</option>
             <option

@@ -192,6 +192,8 @@ paths:
         - { name: category, in: query, schema: { type: string } }
         - { name: priority, in: query, schema: { type: integer, minimum: 1, maximum: 4 } }
         - { name: assignee, in: query, schema: { type: integer, format: int64 } }
+        - { $ref: '#/components/parameters/MineFilter' }
+        - { name: active, in: query, schema: { type: boolean } }
         - { name: sort, in: query, schema: { type: string, enum: [updated, newest, oldest, priority], default: updated } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
       responses:
@@ -307,6 +309,29 @@ paths:
         '401': { description: Authenticated session required }
         '404': { description: No attachment with this ID on the ticket }
         '503': { description: Attachment transfers busy }
+  /api/dashboard:
+    get:
+      summary: Read department workload, deadlines, activity and current accomplishments
+      parameters:
+        - { name: section, in: query, schema: { type: string, enum: [overdue, upcoming, activity, accomplishments] } }
+        - { $ref: '#/components/parameters/OverviewCursor' }
+      responses:
+        '200': { $ref: '#/components/responses/OperationsSnapshot' }
+        '400': { description: Invalid overview section or continuation }
+        '401': { description: Verified MFA session required }
+        '403': { description: Staff role required }
+  /api/workspace:
+    get:
+      summary: Read the authenticated staff member's assigned work and recorded contributions
+      description: Personal scope comes from the verified session. Milestones are context for directly assigned projects.
+      parameters:
+        - { name: section, in: query, schema: { type: string, enum: [overdue, due_today, upcoming, milestones, contributions] } }
+        - { $ref: '#/components/parameters/OverviewCursor' }
+      responses:
+        '200': { $ref: '#/components/responses/OperationsSnapshot' }
+        '400': { description: Invalid overview section or continuation }
+        '401': { description: Verified MFA session required }
+        '403': { description: Staff role required }
   /api/calendar:
     get:
       summary: List source-derived all-day Calendar entries for verified staff
@@ -369,7 +394,9 @@ paths:
           schema: { type: string }
         - { name: overdue, in: query, schema: { type: boolean } }
         - { name: blocked, in: query, schema: { type: boolean } }
-        - { name: kind, in: query, schema: { type: string, enum: [standalone, parent, subtask] } }
+        - { $ref: '#/components/parameters/MineFilter' }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: kind, in: query, schema: { type: string, enum: [standalone, parent, subtask, top_level] } }
         - { name: project_id, in: query, schema: { type: integer, format: int64, minimum: 1 } }
         - { name: milestone_id, in: query, schema: { type: integer, format: int64, minimum: 1 } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
@@ -556,6 +583,7 @@ paths:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/ProjectStatus' } }
         - { name: priority, in: query, schema: { type: string, enum: [low, medium, high, urgent] } }
         - { name: assignee, in: query, description: A positive staff ID or unassigned, schema: { type: string } }
+        - { $ref: '#/components/parameters/MineFilter' }
         - { name: overdue, in: query, schema: { type: boolean } }
         - { name: active, in: query, schema: { type: boolean } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
@@ -691,7 +719,23 @@ paths:
         '409': { description: Stale milestone version }
         '422': { description: Invalid JSON field type or enum value }
 components:
+  responses:
+    OperationsSnapshot:
+      description: A single statement snapshot. Summary sections contain up to eight rows each. Section requests return up to 25 rows.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OperationsSnapshot' }
   parameters:
+    OverviewCursor:
+      name: cursor
+      in: query
+      description: Opaque next_cursor returned for the same section, scope and Manila date. Refresh after the date changes.
+      schema: { type: string, maxLength: 512 }
+    MineFilter:
+      name: mine
+      in: query
+      description: When true, match assignments to the authenticated staff account. Cannot be combined with assignee.
+      schema: { type: boolean }
     ProjectId:
       name: id
       in: path
@@ -714,6 +758,53 @@ components:
               username: { type: string }
               password: { type: string, format: password }
   schemas:
+    OperationsSnapshot:
+      type: object
+      required: [as_of, today, time_zone, ticket_status, ticket_priority, accomplishments_by_type, sections]
+      properties:
+        as_of: { type: string, format: date-time }
+        today: { type: string, format: date }
+        time_zone: { type: string, enum: [Asia/Manila] }
+        ticket_status: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        ticket_priority: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        accomplishments_by_type: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        sections:
+          type: object
+          additionalProperties:
+            type: object
+            required: [total, items, next_cursor]
+            properties:
+              total: { type: integer, minimum: 0, description: Matching rows before pagination }
+              next_cursor: { type: string, nullable: true }
+              items:
+                type: array
+                items: { $ref: '#/components/schemas/OperationsEntry' }
+    OperationsEntry:
+      type: object
+      required: [key, record_type, id, title, reference, status, priority, deadline, blocked, overdue, project_id, project_title, progress, actor, action, occurred_at]
+      properties:
+        key: { type: string, description: Stable row key within the section }
+        record_type: { type: string, enum: [ticket, task, subtask, project, milestone] }
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        reference: { type: string, nullable: true }
+        status: { type: string }
+        priority: { type: string, nullable: true }
+        deadline: { type: string, format: date, nullable: true }
+        blocked: { type: boolean }
+        overdue: { type: boolean }
+        project_id: { type: integer, format: int64, nullable: true }
+        project_title: { type: string, nullable: true }
+        progress:
+          type: object
+          nullable: true
+          required: [done, eligible]
+          properties:
+            done: { type: integer, minimum: 0 }
+            eligible: { type: integer, minimum: 0 }
+        actor: { type: string, nullable: true }
+        action: { type: string, nullable: true }
+        occurred_at: { type: string, format: date-time, nullable: true }
     CalendarEntry:
       type: object
       required: [id, record_type, kind, date, source_id, title, status, overdue, project_id, project_title, milestone_id, milestone_title]

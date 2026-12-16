@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from "vue";
+import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import {
+  filtersFromHash,
+  listQuery,
+  updateListHash,
+} from "../operations/list-filters";
 import TicketForm from "./TicketForm.vue";
 import {
   activityNames,
@@ -44,11 +49,12 @@ const defaultFilters = {
 const filters = reactive({ ...defaultFilters });
 let appliedFilters = { ...defaultFilters };
 let currentLoad: AbortController | undefined;
+let hashFiltered = false;
 
 const mode = computed(() =>
   props.route === "quick" || props.route === "standard" ? props.route : null,
 );
-const isList = computed(() => !props.route);
+const isList = computed(() => !props.route.split("?")[0]);
 
 function report(cause: unknown) {
   error.value =
@@ -97,11 +103,9 @@ async function load(number = 1, resetEditor = true) {
     if (optionsRevision.value !== props.accountRevision) {
       await refreshOptions(signal);
     }
-    if (!route) {
-      const query = new URLSearchParams({ page: String(number) });
-      for (const [key, value] of Object.entries(selectedFilters)) {
-        if (value.trim()) query.set(key, value.trim());
-      }
+    if (isList.value) {
+      const query = listQuery(selectedFilters);
+      query.set("page", String(number));
       const result = await request<TicketPage>("?" + query, { signal });
       if (!signal.aborted) page.value = result;
     } else if (route !== "quick" && route !== "standard") {
@@ -118,17 +122,24 @@ async function load(number = 1, resetEditor = true) {
 
 watch(
   () => props.route,
-  () => {
+  (route) => {
     page.value = undefined;
     ticket.value = undefined;
     saved.value = "";
+    if (isList.value && (route.includes("?") || hashFiltered)) {
+      hashFiltered = route.includes("?");
+      appliedFilters = filtersFromHash(route, defaultFilters);
+      Object.assign(filters, appliedFilters);
+    }
     void load();
   },
   { immediate: true },
 );
+onUnmounted(() => currentLoad?.abort());
 
 function applyFilters() {
   appliedFilters = { ...filters };
+  if (updateListHash("tickets", props.route, listQuery(appliedFilters))) return;
   void load();
 }
 
@@ -240,7 +251,7 @@ function assigneeNames(people: { username: string }[]) {
           {{ ticket.reference }} ·
           {{ ticket.quick ? "Quick ticket" : "Standard ticket" }}
         </p>
-        <h1 class="text-3xl font-bold break-words">
+        <h1 tabindex="-1" class="text-3xl font-bold break-words">
           {{
             isList
               ? "Tickets"
@@ -306,6 +317,7 @@ function assigneeNames(people: { username: string }[]) {
         <div>
           <label for="ticket-filter-status">Status</label
           ><select id="ticket-filter-status" v-model="filters.status">
+            <option value="active">Active statuses</option>
             <option value="">All</option>
             <option v-for="(label, key) in statuses" :key="key" :value="key">
               {{ label }}
@@ -346,6 +358,7 @@ function assigneeNames(people: { username: string }[]) {
         <div>
           <label for="ticket-filter-assignee">Assignee</label
           ><select id="ticket-filter-assignee" v-model="filters.assignee">
+            <option value="mine">Assigned to me</option>
             <option value="">All</option>
             <option
               v-for="person in options.assignees"

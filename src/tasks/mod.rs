@@ -259,6 +259,7 @@ enum TaskKind {
     Standalone,
     Parent,
     Subtask,
+    TopLevel,
 }
 
 #[derive(Deserialize)]
@@ -268,6 +269,8 @@ struct Filters {
     status: Option<Status>,
     priority: Option<Priority>,
     assignee: Option<String>,
+    mine: Option<bool>,
+    active: Option<bool>,
     overdue: Option<bool>,
     blocked: Option<bool>,
     kind: Option<TaskKind>,
@@ -293,7 +296,7 @@ async fn options(State(auth): State<Arc<Auth>>, _staff: Staff) -> Result<Json<Va
 
 async fn list(
     State(auth): State<Arc<Auth>>,
-    _staff: Staff,
+    staff: Staff,
     Query(filters): Query<Filters>,
 ) -> Result<Json<Value>> {
     let page = filters.page.unwrap_or(1);
@@ -302,10 +305,12 @@ async fn list(
         || filters.q.contains('\0')
         || filters.project_id.is_some_and(|id| id <= 0)
         || filters.milestone_id.is_some_and(|id| id <= 0)
+        || (filters.mine == Some(true) && filters.assignee.is_some())
     {
         return Err(Error::Invalid("Invalid task filters."));
     }
     let (assignee, unassigned) = match filters.assignee.as_deref() {
+        None if filters.mine == Some(true) => (Some(staff.id), false),
         None => (None, false),
         Some("unassigned") => (None, true),
         Some(value) => {
@@ -331,11 +336,13 @@ async fn list(
             AND (NOT $5 OR NOT EXISTS (SELECT 1 FROM task_assignments a WHERE a.task_id = t.id))
             AND ($6::boolean IS NULL OR task_is_overdue(t.status, t.deadline, statement_timestamp()) = $6)
             AND ($9::boolean IS NULL OR r.blocked = $9)
-            AND ($10::text IS NULL OR CASE WHEN r.parent_id IS NOT NULL THEN 'subtask'
+            AND ($10::text IS NULL OR ($10 = 'top_level' AND r.parent_id IS NULL)
+                 OR CASE WHEN r.parent_id IS NOT NULL THEN 'subtask'
                                           WHEN r.child_count > 0 THEN 'parent'
                                           ELSE 'standalone' END = $10)
             AND ($11::bigint IS NULL OR m.project_id=$11)
             AND ($12::bigint IS NULL OR m.milestone_id=$12)
+            AND ($13::bool IS NULL OR (t.status IN ('open','in_progress','on_hold')) = $13)
         ), paged_window AS (
             SELECT * FROM filtered ORDER BY updated_at DESC, id DESC LIMIT 26 OFFSET $7
         ), page_rows AS (
@@ -360,8 +367,10 @@ async fn list(
             TaskKind::Standalone => "standalone",
             TaskKind::Parent => "parent",
             TaskKind::Subtask => "subtask",
+            TaskKind::TopLevel => "top_level",
         }))
         .bind(filters.project_id).bind(filters.milestone_id)
+        .bind(filters.active)
         .fetch_one(&auth.pool).await?;
     Ok(Json(decode(value)?))
 }

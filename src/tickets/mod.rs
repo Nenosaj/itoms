@@ -289,6 +289,8 @@ struct Filters {
     category: Option<String>,
     priority: Option<i16>,
     assignee: Option<i64>,
+    mine: Option<bool>,
+    active: Option<bool>,
     #[serde(default)]
     sort: Sort,
     page: Option<i32>,
@@ -296,7 +298,7 @@ struct Filters {
 
 async fn list(
     State(auth): State<Arc<Auth>>,
-    _staff: Staff,
+    staff: Staff,
     Query(filters): Query<Filters>,
 ) -> Result<Json<Value>> {
     let page = filters.page.unwrap_or(1);
@@ -311,6 +313,7 @@ async fn list(
             .priority
             .is_some_and(|value| !(1..=4).contains(&value))
         || filters.assignee.is_some_and(|value| value <= 0)
+        || (filters.mine == Some(true) && filters.assignee.is_some())
     {
         return Err(Error::Invalid("Invalid ticket filters."));
     }
@@ -331,6 +334,7 @@ async fn list(
          AND ($6::bigint IS NULL OR EXISTS (
             SELECT 1 FROM ticket_assignments a WHERE a.ticket_id = t.id AND a.user_id = $6
          ))
+         AND ($8::bool IS NULL OR (t.status IN ('open','in_progress','pending','reopened')) = $8)
          ORDER BY {order} LIMIT 26 OFFSET $7"
     );
     let mut rows = sqlx::query_scalar::<_, String>(&query)
@@ -339,8 +343,13 @@ async fn list(
         .bind(filters.kind.map(Kind::as_str))
         .bind(filters.category)
         .bind(filters.priority)
-        .bind(filters.assignee)
+        .bind(if filters.mine == Some(true) {
+            Some(staff.id)
+        } else {
+            filters.assignee
+        })
         .bind(i64::from(page - 1) * 25)
+        .bind(filters.active)
         .fetch_all(&auth.pool)
         .await?;
     let has_next = rows.len() > 25 && page < 10_000;

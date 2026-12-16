@@ -8,6 +8,11 @@ import {
   watchPostEffect,
 } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import {
+  filtersFromHash,
+  listQuery,
+  updateListHash,
+} from "../operations/list-filters";
 import ProjectPicker from "../projects/ProjectPicker.vue";
 import { membershipLabel, type Membership } from "../projects/api";
 import TaskForm from "./TaskForm.vue";
@@ -67,6 +72,7 @@ const optionRetry = ref(0);
 const taskHeading = ref<HTMLElement>();
 const focusAfterSave = ref<number>();
 let currentLoad: AbortController | undefined;
+let hashFiltered = false;
 
 const path = computed(() => props.route.split("?")[0]);
 const isList = computed(() => path.value === "");
@@ -90,7 +96,14 @@ const columns = computed(() => {
   const tasks = page.value?.items ?? [];
   if (view.value === "list") return [{ key: "list", label: "", tasks }];
   return Object.entries(statuses)
-    .filter(([status]) => !applied.status || status === applied.status)
+    .filter(
+      ([status]) =>
+        !applied.status ||
+        status === applied.status ||
+        (applied.status === "active" &&
+          status !== "done" &&
+          status !== "cancelled"),
+    )
     .map(([key, label]) => ({
       key,
       label,
@@ -142,9 +155,8 @@ async function load(number = 1) {
   const route = path.value;
   try {
     if (!route) {
-      const query = new URLSearchParams({ page: String(number) });
-      for (const [key, value] of Object.entries(applied))
-        if (value.trim()) query.set(key, value.trim());
+      const query = listQuery(applied);
+      query.set("page", String(number));
       for (const [key, value] of Object.entries(appliedMembership.value))
         if (value !== null) query.set(key, String(value));
       const result = await request<TaskPage>("?" + query, {
@@ -180,7 +192,13 @@ watch(
       project_id: Number(query.get("project_id")) || null,
       milestone_id: Number(query.get("milestone_id")) || null,
     };
-    if (isList.value && (route.includes("?") || previous?.includes("?"))) {
+    if (
+      isList.value &&
+      (route.includes("?") || previous?.includes("?") || hashFiltered)
+    ) {
+      hashFiltered = route.includes("?");
+      applied = filtersFromHash(route, defaults);
+      Object.assign(filters, applied);
       filterMembership.value = requested;
       appliedMembership.value = requested;
     }
@@ -208,6 +226,10 @@ onUnmounted(() => currentLoad?.abort());
 function applyFilters() {
   applied = { ...filters };
   appliedMembership.value = { ...filterMembership.value };
+  const query = listQuery(applied);
+  for (const [key, value] of Object.entries(appliedMembership.value))
+    if (value !== null) query.set(key, String(value));
+  if (updateListHash("tasks", props.route, query)) return;
   page.value = undefined;
   void load();
 }
@@ -405,6 +427,7 @@ async function saveMembership() {
         <div>
           <label for="task-filter-status">Status filter</label>
           <select id="task-filter-status" v-model="filters.status">
+            <option value="active">Active statuses</option>
             <option value="">All statuses</option>
             <option
               v-for="(caption, value) in statuses"
@@ -431,6 +454,7 @@ async function saveMembership() {
         <div>
           <label for="task-filter-assignee">Assignee filter</label>
           <select id="task-filter-assignee" v-model="filters.assignee">
+            <option value="mine">Assigned to me</option>
             <option value="">All tasks</option>
             <option value="unassigned">Unassigned</option>
             <option
@@ -453,6 +477,7 @@ async function saveMembership() {
         <div v-if="relationshipsAvailable">
           <label for="task-filter-kind">Task type filter</label>
           <select id="task-filter-kind" v-model="filters.kind">
+            <option value="top_level">Top-level tasks</option>
             <option value="">All task types</option>
             <option value="standalone">Top-level without subtasks</option>
             <option value="parent">Parent</option>

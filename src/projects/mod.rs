@@ -210,6 +210,7 @@ struct Filters {
     status: Option<Status>,
     priority: Option<Priority>,
     assignee: Option<String>,
+    mine: Option<bool>,
     overdue: Option<bool>,
     active: Option<bool>,
     page: Option<i32>,
@@ -217,15 +218,19 @@ struct Filters {
 
 async fn list(
     State(auth): State<Arc<Auth>>,
-    _staff: Staff,
+    staff: Staff,
     Query(filters): Query<Filters>,
 ) -> Result<Json<Value>> {
     let page = filters.page.unwrap_or(1);
-    if !(1..=10_000).contains(&page) || filters.q.chars().count() > 160 || filters.q.contains('\0')
+    if !(1..=10_000).contains(&page)
+        || filters.q.chars().count() > 160
+        || filters.q.contains('\0')
+        || (filters.mine == Some(true) && filters.assignee.is_some())
     {
         return Err(Error::Invalid("Invalid project filters."));
     }
     let (assignee, unassigned) = match filters.assignee.as_deref() {
+        None if filters.mine == Some(true) => (Some(staff.id), false),
         None => (None, false),
         Some("unassigned") => (None, true),
         Some(id) => (

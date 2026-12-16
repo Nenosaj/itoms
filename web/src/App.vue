@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import AuthGate from "./AuthGate.vue";
 import CalendarView from "./calendar/CalendarView.vue";
 import StatusBadge from "./components/ui/StatusBadge.vue";
 import { check } from "./probes";
+import OperationsView from "./operations/OperationsView.vue";
 import ProjectsView from "./projects/ProjectsView.vue";
 import TasksView from "./tasks/TasksView.vue";
 import TicketsView from "./tickets/TicketsView.vue";
 
 const accountRevision = ref(0);
 const groups = {
-  Overview: ["Dashboard", "My Workspace"],
   Operations: ["Problems", "Changes"],
   Governance: ["Preventive Maintenance", "Findings", "Risks"],
   Resources: ["Knowledge Base", "Application Hub"],
@@ -23,7 +23,7 @@ const ready = ref(false);
 const locationHash = ref(window.location.hash);
 const main = ref<HTMLElement>();
 const showsTickets = computed(() =>
-  /^#tickets(?:\/|$)/.test(locationHash.value),
+  /^#tickets(?:[/?]|$)/.test(locationHash.value),
 );
 const ticketRoute = computed(() =>
   locationHash.value.replace(/^#tickets\/?/, ""),
@@ -31,7 +31,7 @@ const ticketRoute = computed(() =>
 const showsTasks = computed(() => /^#tasks(?:[/?]|$)/.test(locationHash.value));
 const taskRoute = computed(() => locationHash.value.replace(/^#tasks\/?/, ""));
 const showsProjects = computed(() =>
-  /^#projects(?:\/|$)/.test(locationHash.value),
+  /^#projects(?:[/?]|$)/.test(locationHash.value),
 );
 const projectRoute = computed(() =>
   locationHash.value.replace(/^#projects\/?/, ""),
@@ -42,8 +42,12 @@ const showsCalendar = computed(() =>
 const calendarRoute = computed(() =>
   locationHash.value.slice("#calendar".length),
 );
-const showsOverview = computed(
+const showsOverview = computed(() => locationHash.value === "#overview");
+const showsWorkspace = computed(() => locationHash.value === "#workspace");
+const showsDashboard = computed(
   () =>
+    !showsWorkspace.value &&
+    !showsOverview.value &&
     !showsTickets.value &&
     !showsTasks.value &&
     !showsProjects.value &&
@@ -51,7 +55,21 @@ const showsOverview = computed(
 );
 
 function navigate() {
-  locationHash.value = window.location.hash;
+  const fromOperations = showsDashboard.value || showsWorkspace.value;
+  const destination = window.location.hash;
+  locationHash.value = destination;
+  if (
+    fromOperations &&
+    (showsTickets.value ||
+      showsTasks.value ||
+      showsProjects.value ||
+      showsOverview.value)
+  ) {
+    void nextTick(() => {
+      if (locationHash.value === destination)
+        main.value?.querySelector<HTMLElement>("h1")?.focus();
+    });
+  }
 }
 
 async function refresh() {
@@ -90,6 +108,20 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
           ITOMS
         </div>
         <nav aria-label="Application" class="mt-6 text-sm">
+          <a
+            href="#dashboard"
+            :aria-current="showsDashboard ? 'page' : undefined"
+            class="block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="showsDashboard && 'bg-teal-300/15 text-teal-200'"
+            >Dashboard</a
+          >
+          <a
+            href="#workspace"
+            :aria-current="showsWorkspace ? 'page' : undefined"
+            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="showsWorkspace && 'bg-teal-300/15 text-teal-200'"
+            >My Workspace</a
+          >
           <a
             href="#overview"
             :aria-current="showsOverview ? 'page' : undefined"
@@ -175,11 +207,16 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
           :route="calendarRoute"
           :account-revision="accountRevision"
         />
+        <OperationsView
+          v-else-if="showsDashboard || showsWorkspace"
+          :key="showsWorkspace ? 'workspace' : 'dashboard'"
+          :personal="showsWorkspace"
+        />
         <div v-else class="mx-auto max-w-4xl">
           <p class="text-muted text-xs font-semibold tracking-widest uppercase">
             Foundation A / Local development
           </p>
-          <h1 class="mt-3 text-3xl font-bold tracking-tight">
+          <h1 tabindex="-1" class="mt-3 text-3xl font-bold tracking-tight">
             Development overview
           </h1>
           <section class="border-line bg-card mt-8 rounded-xl border shadow-sm">

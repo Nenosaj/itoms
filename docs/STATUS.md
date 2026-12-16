@@ -1,5 +1,25 @@
 # Project status
 
+## Daily Operations Slice 5 — Dashboard and My Workspace, 2026-12-16
+
+Implemented the approved plan against published `main` commit `e87b40f55676f95c5a58fcd9e697904477efcc47`. Dashboard is the default authenticated landing page and Development overview remains available. Staff-only Dashboard and Workspace reads use the existing schema. Workspace uses the authenticated identity for assignments and contribution history. Department counts deduplicate joint work, separate tasks and subtasks, and show current accomplishments separately from recorded historical actions. The views include Manila deadline queues, quick actions, source links and exact workload drilldowns.
+
+Verification passed 33 Rust and PostgreSQL tests, five frontend unit tests, and 12 automated Chrome UI tests using synthetic API responses. Rust formatting, strict Clippy, both builds, frontend formatting, lint and type checking passed. On a disposable dataset with about 4,000 tasks and 12,000 history rows, the Dashboard and Workspace queries took about 70 ms and 35 ms respectively. No dependency, schema or index changes were added.
+
+### Independent acceptance, 2026-12-16
+
+**Passed independent acceptance and ready for manual usability review.** Live Chrome verified the default landing page, Development overview, two staff workspaces, joint assignment totals, milestone context, actor attribution after reopening and resolving again, and eight-row previews with continuation. Verified source edits and return, existing quick actions and creation, filtered drilldowns, loading, empty, offline and stale states, and both themes at 375, 768 and 1440 CSS pixels.
+
+Corrected keyboard focus on navigation from Dashboard or Workspace to source and filtered module headings. Added regression coverage for focus, real joint assignment and reopening across two signed-in accounts, and exact Manila history-window boundaries. The complete runner passed **60 tests, 0 failed, 0 skipped** across 33 Rust and PostgreSQL, five frontend unit, 12 synthetic-response UI, and ten live browser and HTTP cases. Ticket audit assertions, formatting, strict Clippy, lint, type checking and both builds passed. The synthetic queries took about 66 ms for Dashboard and 34 ms for Workspace. Browser verification covered Chrome. Existing account and source-form identifier warnings remain outside the new views.
+
+The [isolated Slice 5 review application](http://127.0.0.1:5175/) remains available with synthetic data in temporary PostgreSQL storage. Health and readiness returned 200. The existing development and Calendar review environments were preserved. Publication-candidate checks excluded reviewer credentials, browser artifacts and database contents. No migrations or dependency changes were required.
+
+### Formal development acceptance and phase completion, 2026-12-16
+
+**Daily Operations Slice 5 — Dashboard and My Workspace is formally accepted for development** following successful independent verification and satisfactory manual usability review. The publication checkpoint uses baseline `e87b40f55676f95c5a58fcd9e697904477efcc47` and the existing result of **60 passed, 0 failed, 0 skipped**. Browser verification covered Chrome. Existing account and source-form identifier warnings remain outside the new views.
+
+**The Daily Operations development phase is complete.** All five slices are accepted, covering Standalone Tasks, Subtasks and Dependencies, Projects and Milestones, Calendar, and Dashboard and My Workspace. Production deployment and the next development phase require separate approval.
+
 ## Daily Operations Slice 4 — Calendar, 2026-12-16
 
 Implemented the approved Calendar plan on published `main` commit `1f3d81c38b6ea4062a15daf8f9611d4cc25d5b80`. Month, Monday-first Week and 30-day Agenda share staff, status and record-type filters, with date-only Asia/Manila handling. Entries distinguish starts, deadlines and terminal states, link to the source details, and keep dense dates compact. The read-only staff API uses the existing schema and a single statement per page. Subtasks show inherited membership, and milestones use their project's assignments for filtering. No migrations or dependencies were added.

@@ -46,6 +46,12 @@ Assignments may be individual or joint. Attribute actual contributions, not assi
 - Month opens to the current Manila month. Weeks start Monday. Agenda covers 30 days. All types and assignments are shown by default, with active and completed work visible. Cancelled work is available through the status filter.
 - Task and Subtask filters use each record's own assignments. A Milestone uses its Project's assignments for filtering. Joint assignments match either staff member without duplicating entries or attributing contributions. Subtasks show their inherited Project and Milestone context.
 
+### Dashboard and My Workspace, Daily Operations Slice 5
+
+- Dashboard is the default authenticated landing page. It shows active department workload, blocked tasks, project progress, deadlines, operational activity and current accomplishments. Tickets, tasks, subtasks and projects each count once per relevant measure. Current accomplishments use the latest eligible resolution or completion and leave the current view on reopening.
+- My Workspace shows work directly assigned to the authenticated staff account, including joint assignments, and labels milestones from assigned projects as context. A project or parent task assignment grants no task or subtask assignment. Historical contributions use the recorded actor and retain explicit actions after reopening.
+- Upcoming deadlines cover today through the following six Asia/Manila calendar dates. Workspace shows due today and the next six days separately from overdue work. Activity, accomplishments and contributions use today and the previous six Manila dates. The screens link to existing creation forms, records and filtered workload lists. Development service checks remain available under Development overview.
+
 Nonfunctional baseline:
 - Local individual accounts, TOTP MFA, recovery codes, Argon2id, RBAC; both staff administrators and operators; backend permission checks; no self-approval when independent review required.
 - Internal HTTPS, authorized IT clients only, no internet exposure; dedicated database and persistent volumes.

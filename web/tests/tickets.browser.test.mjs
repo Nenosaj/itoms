@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { calendarBrowserWorkflow } from "./calendar-browser-scenario.mjs";
+import { operationsBrowserWorkflow } from "./operations-browser-scenario.mjs";
 import { projectBrowserWorkflow } from "./projects-browser-scenario.mjs";
 import {
   taskBrowserWorkflow,
@@ -81,6 +82,14 @@ test(
   { timeout: 60_000 },
   async () => {
     await calendarBrowserWorkflow(browser, frontend.origin, password);
+  },
+);
+
+test(
+  "Dashboard and two workspaces distinguish joint work, accomplishments and historical contributions",
+  { timeout: 60_000 },
+  async () => {
+    await operationsBrowserWorkflow(browser, frontend.origin, password);
   },
 );
 

@@ -138,6 +138,7 @@ try {
         "--test",
         "web/tests/tickets.ui.test.mjs",
         "web/tests/calendar.ui.test.mjs",
+        "web/tests/operations.ui.test.mjs",
       ],
       {
         overrides: { ITOMS_TEST_UI_COVERAGE: coverage ? "1" : "0" },
