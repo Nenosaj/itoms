@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import { dateTime } from "../tasks/api";
 import { entryKinds, entryStatuses, sourceLink, type Entry } from "./api";
 
 const props = defineProps<{ entries: Entry[] }>();
@@ -52,6 +53,13 @@ const visible = computed(() =>
         {{ entry.title
         }}<span class="sr-only"> ({{ entryKinds[entry.kind] }})</span>
       </a>
+      <p
+        v-if="entry.starts_at && entry.ends_at"
+        class="text-muted mt-1 text-sm"
+      >
+        {{ dateTime(entry.starts_at) }} –
+        {{ dateTime(entry.ends_at) }} (Asia/Manila)
+      </p>
       <p
         v-if="entry.project_title && entry.record_type !== 'project'"
         class="text-muted mt-1 text-sm wrap-anywhere"

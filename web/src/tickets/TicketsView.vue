@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref, watch } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import LinkedServiceRecords from "../service/LinkedServiceRecords.vue";
 import {
   filtersFromHash,
   listQuery,
@@ -474,6 +475,7 @@ function assigneeNames(people: { username: string }[]) {
     />
 
     <template v-if="ticket && options && !loading && !mode && !isList">
+      <LinkedServiceRecords kind="ticket" :id="ticket.id" />
       <section v-if="editing" class="ticket-panel" aria-label="Edit ticket">
         <TicketForm
           :key="ticket.version"

@@ -3,6 +3,7 @@ mod calendar;
 mod health;
 mod operations;
 mod projects;
+mod service;
 mod tasks;
 mod tickets;
 

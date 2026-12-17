@@ -31,12 +31,24 @@ WITH bounds AS (
            project_is_overdue(m.status, m.deadline, b.as_of), NULL, m.project_id, m.id
     FROM project_milestones m CROSS JOIN bounds b
     WHERE m.deadline >= b.from_date AND m.deadline < b.to_date
+
+    UNION ALL
+
+    SELECT c.id,c.title,c.status,(d.day)::date,'change','change_window',false,NULL,NULL,NULL
+    FROM changes c CROSS JOIN bounds b
+    CROSS JOIN LATERAL generate_series(
+        greatest(b.from_date,(c.planned_start AT TIME ZONE 'Asia/Manila')::date)::timestamp,
+        least(b.to_date-1,((c.planned_end-interval '1 microsecond') AT TIME ZONE 'Asia/Manila')::date)::timestamp,
+        interval '1 day') d(day)
+    WHERE c.status IN ('planned','in_progress','completed','failed','rolled_back','cancelled')
+      AND c.planned_start < (b.to_date::timestamp AT TIME ZONE 'Asia/Manila')
+      AND c.planned_end > (b.from_date::timestamp AT TIME ZONE 'Asia/Manila')
 ), page AS (
     SELECT e.* FROM entries e
     WHERE ($3::text IS NULL OR e.record_type = $3)
       AND CASE $4::text
           WHEN 'active_or_completed' THEN e.status <> 'cancelled'
-          WHEN 'active' THEN e.status NOT IN ('done', 'completed', 'cancelled')
+          WHEN 'active' THEN e.status NOT IN ('done', 'completed', 'cancelled', 'failed', 'rolled_back')
           WHEN 'completed' THEN e.status IN ('done', 'completed')
           WHEN 'cancelled' THEN e.status = 'cancelled'
           ELSE true
@@ -46,6 +58,9 @@ WITH bounds AS (
           WHEN e.record_type IN ('task', 'subtask') THEN
               EXISTS (SELECT 1 FROM task_assignments a
                       WHERE a.task_id = e.source_id AND ($5 = 0 OR a.user_id = $5)) <> ($5 = 0)
+          WHEN e.record_type='change' THEN
+              EXISTS (SELECT 1 FROM service_assignments a
+                      WHERE a.change_id=e.source_id AND ($5=0 OR a.user_id=$5)) <> ($5=0)
           ELSE
               EXISTS (SELECT 1 FROM project_assignments a
                       WHERE a.project_id = e.project_id AND ($5 = 0 OR a.user_id = $5)) <> ($5 = 0)
@@ -59,15 +74,17 @@ SELECT jsonb_build_object(
     'today', (statement_timestamp() AT TIME ZONE 'Asia/Manila')::date,
     'items', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
-            'id', e.kind || ':' || e.source_id,
+            'id', e.kind || ':' || e.source_id || CASE WHEN e.record_type='change' THEN ':'||e.date ELSE '' END,
             'record_type', e.record_type, 'kind', e.kind, 'date', e.date,
             'source_id', e.source_id, 'title', e.title, 'status', e.status, 'overdue', e.overdue,
             'project_id', p.id, 'project_title', p.title,
-            'milestone_id', m.id, 'milestone_title', m.title
+            'milestone_id', m.id, 'milestone_title', m.title,
+            'starts_at',c.planned_start,'ends_at',c.planned_end
         ) ORDER BY e.date, e.kind COLLATE "C", e.source_id)
         FROM page e
         LEFT JOIN tasks parent ON parent.id = e.parent_id
         LEFT JOIN projects p ON p.id = COALESCE(e.project_id, parent.project_id)
         LEFT JOIN project_milestones m ON m.id = COALESCE(e.milestone_id, parent.milestone_id)
+        LEFT JOIN changes c ON e.record_type='change' AND c.id=e.source_id
     ), '[]'::jsonb)
 )::text

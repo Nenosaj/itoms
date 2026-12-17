@@ -1,5 +1,37 @@
 # Project status
 
+## Service Management V1 — Problem and Change Management, 2026-12-16
+
+Implemented against published Daily Operations baseline `d27793290d0f3cfcfe7e1185a971c0a84b05bfbd`. Problem and Change lists and details support search, assignments, links, evidence, lifecycle and actor-attributed history. Change policy enforces independent prospective or retrospective review, and material revisions invalidate prior approval as applicable. Tickets, Tasks and Projects display reverse links. Dashboard and My Workspace show Service Management work and review queues. Calendar displays scheduled Change windows on the intersecting Manila dates.
+
+Additive migration `0008` was exercised in disposable PostgreSQL. Standard change procedure references are entered and confirmed by staff. An Emergency review stays outstanding if every staff member participated. Existing development and review environments were preserved. Consolidated independent acceptance with the real browser and backend is the next checkpoint.
+
+Implementation verification passed 36 Rust and PostgreSQL tests, five frontend unit tests and 13 synthetic-response Chrome UI tests, with zero failures. The live browser regression was reserved for independent acceptance. Rust formatting, strict Clippy, frontend formatting, lint and type checking, both builds, OpenAPI reference validation and `git diff --check` passed. The package remains uncommitted.
+
+### Independent acceptance, 2026-12-17
+
+**Acceptance withheld.** A live Change completed with no documented validation and only a planning file uploaded in Draft. The completion predicate accepts any attachment on the Change. Require validation evidence recorded during or after implementation, or an explicit validation record. The shared 96 KiB JSON limit also rejected a Change whose Unicode text fields were individually within the documented limits. Align the request limit with the supported field limits and cover both findings with regression tests.
+
+The full runner passed 64 cases with zero failures across 36 Rust/PostgreSQL, five frontend unit, 13 synthetic-response Chrome and ten live Chrome/HTTP cases. The live harness also passed the Ticket audit assertions. Formatting, strict Clippy, lint, type checking and both builds passed. Targeted live API checks verified independent link lifecycles, earlier Problem resolution history, joint assignment counts, peer eligibility, stale approval, three concurrent edit-versus-start races, attachment access and Manila midnight boundaries. Official Chrome DevTools verified two isolated staff sessions, source links, the Dashboard and Workspace queues, the Change window in Calendar Agenda, retrospective review visibility and submission, focus after review, and Problem and Change detail reflow in both themes at 375, 768 and 1440 px.
+
+The [isolated Service Management review application](http://127.0.0.1:5176/) uses synthetic accounts and temporary PostgreSQL storage. Health and readiness returned HTTP 200. Existing environments were preserved. Review artifacts remain ignored under `.ai-local/`. Application corrections and focused re-verification are pending.
+
+### Final independent acceptance, 2026-12-17
+
+**Passed independent acceptance and ready for manual review.** Completion checks the server-recorded upload timestamp against the actual implementation start. Earlier files remain visible but cannot satisfy completion. The form explains the rule. The 872,416-byte JSON limit applies to Problem and Change create and update routes and covers fully escaped Unicode at the documented field limits.
+
+The original live evidence and HTTP 413 reproduction were retained. In the same Chrome review environment, the form rejected completion with a planning attachment, accepted validation evidence uploaded during implementation, and returned focus to the record heading. Requests with whitespace-only validation failed. Documented validation alone completed successfully. The original multilingual request and an 868,627-byte fully escaped request succeeded. An overlong field returned HTTP 400 and an oversized body returned HTTP 413.
+
+The final regression passed **66 cases, 0 failed, 0 skipped** across 38 Rust/PostgreSQL, five frontend unit, 13 synthetic Chrome UI and ten live Chrome/HTTP cases. Ticket audit assertions, Rust and frontend formatting, strict Clippy, lint, type checking, both builds, OpenAPI reference validation and `git diff --check` passed.
+
+The private persistent development backup restored into a temporary database inside the existing isolated review PostgreSQL instance. All 18 pre-existing relation fingerprints matched after restoration, after migration rehearsal, and after SQLx applied `0008` to persistent development. The migration checksums match in both databases and persistent runtime grants passed inspection. The [existing review app](http://127.0.0.1:5176/) returned HTTP 200 for health and readiness. Browser verification used Chrome. The original synthetic reproduction record remains available as local evidence.
+
+### Formal development acceptance and phase completion, 2026-12-17
+
+**Service Management V1 is formally accepted for development, and the Service Management phase is complete.** Problems and Changes passed independent verification and manual usability review. The publication checkpoint uses baseline `d27793290d0f3cfcfe7e1185a971c0a84b05bfbd` and reuses **66 passed, 0 failed, 0 skipped**. Both acceptance defects were corrected and live-verified. Migration `0008` succeeded after verified backup restoration and rehearsal, with all 18 existing relation fingerprints matching.
+
+Standard procedure references rely on staff confirmation. Emergency retrospective reviews remain outstanding when no independent reviewer is eligible. Production deployment and the next development package require separate approval.
+
 ## Daily Operations Slice 5 — Dashboard and My Workspace, 2026-12-16
 
 Implemented the approved plan against published `main` commit `e87b40f55676f95c5a58fcd9e697904477efcc47`. Dashboard is the default authenticated landing page and Development overview remains available. Staff-only Dashboard and Workspace reads use the existing schema. Workspace uses the authenticated identity for assignments and contribution history. Department counts deduplicate joint work, separate tasks and subtasks, and show current accomplishments separately from recorded historical actions. The views include Manila deadline queues, quick actions, source links and exact workload drilldowns.

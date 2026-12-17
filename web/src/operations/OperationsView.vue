@@ -57,8 +57,12 @@ const labels: Record<SectionName, string> = {
   activity: "Recent activity",
   accomplishments: "Recent accomplishments",
   contributions: "My recent contributions",
+  problems: "Active problems",
+  changes: "Active changes",
+  scheduled_changes: "Upcoming changes",
+  reviews: "Outstanding change reviews",
 };
-const typeLabels: Record<RecordType, string> = {
+const typeLabels: Partial<Record<RecordType, string>> = {
   ticket: "Tickets",
   task: "Top-level tasks",
   subtask: "Subtasks",
@@ -87,6 +91,9 @@ const queueOrder = computed<SectionName[]>(() =>
         "subtasks",
         "projects",
         "milestones",
+        "problems",
+        "changes",
+        "reviews",
         "contributions",
       ]
     : [
@@ -96,6 +103,9 @@ const queueOrder = computed<SectionName[]>(() =>
         "blocked_subtasks",
         "upcoming",
         "projects",
+        "problems",
+        "scheduled_changes",
+        "reviews",
         "activity",
         "accomplishments",
       ],
@@ -107,6 +117,9 @@ const workloads: Partial<Record<SectionName, string>> = {
   blocked_tasks: "tasks?active=true&blocked=true&kind=top_level",
   blocked_subtasks: "tasks?active=true&blocked=true&kind=subtask",
   projects: "projects?active=true",
+  problems: "problems?active=true",
+  changes: "changes?active=true",
+  scheduled_changes: "changes?upcoming=true",
 };
 const expanded = reactive<Partial<Record<SectionName, Section>>>({});
 const pageErrors = reactive<Partial<Record<SectionName, string>>>({});
@@ -115,6 +128,8 @@ const paging = reactive(new Set<SectionName>());
 let pending: AbortController | undefined;
 
 function workloadLink(name: SectionName) {
+  if (name === "reviews")
+    return `#changes?review=true${props.personal ? "&eligible=true" : ""}`;
   const route = workloads[name];
   return route ? `#${route}${props.personal ? "&mine=true" : ""}` : undefined;
 }

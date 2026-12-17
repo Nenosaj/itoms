@@ -309,6 +309,260 @@ paths:
         '401': { description: Authenticated session required }
         '404': { description: No attachment with this ID on the ticket }
         '503': { description: Attachment transfers busy }
+  /api/problems:
+    get:
+      summary: Search problems
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: priority, in: query, description: Priority for problems or risk for changes, schema: { type: string } }
+        - { name: assignee, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { $ref: '#/components/parameters/MineFilter' }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000 } }
+      responses:
+        '200':
+          description: Up to 25 results with page and has_next
+        '401': { description: Verified staff session required }
+    post:
+      summary: Create an Open problem
+      description: The JSON request body limit is 872416 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProblemFields' }
+      responses:
+        '201': { $ref: '#/components/responses/ServiceDetail' }
+        '400': { description: Invalid fields }
+        '403': { description: Staff role or trusted origin required }
+        '413': { description: JSON request exceeds the record body limit }
+  /api/problems/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    get:
+      summary: Read the source record, assignees, evidence metadata
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '404': { description: Record not found }
+    put:
+      summary: Edit and transition the current version
+      description: The JSON request body limit is 872416 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ProblemFields' }
+                - type: object
+                  required: [version, status]
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    status: { $ref: '#/components/schemas/ProblemStatus' }
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '400': { description: Invalid transition or incomplete documentation }
+        '403': { description: Staff role or trusted origin required }
+        '409': { description: Stale version }
+        '413': { description: JSON request exceeds the record body limit }
+  /api/problems/{id}/links:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    put:
+      summary: Link or unlink an existing record with version checking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceLinkEdit' }
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '404': { description: Source or target missing }
+        '409': { description: Stale version }
+  /api/problems/{id}/history:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    get:
+      summary: Read actor-attributed history, newest first
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Up to 25 activity entries with an optional before cursor }
+  /api/problems/{id}/evidence:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    post:
+      summary: Attach resolution evidence to the current version
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { $ref: '#/components/responses/ServiceDetail' }
+        '409': { description: Stale version }
+        '413': { description: Evidence exceeds 25 MB }
+  /api/problems/{id}/evidence/{attachment}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+      - { name: attachment, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Download evidence on this record with a verified staff session
+      responses:
+        '200':
+          description: Forced download with nosniff
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { description: Evidence is outside the requested record or missing }
+  /api/changes:
+    get:
+      summary: Search changes
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: priority, in: query, description: Priority for problems or risk for changes, schema: { type: string } }
+        - { name: assignee, in: query, schema: { type: integer, format: int64, minimum: 1 } }
+        - { $ref: '#/components/parameters/MineFilter' }
+        - { name: active, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000 } }
+        - { name: change_type, in: query, schema: { type: string, enum: [standard, normal, emergency] } }
+        - { name: review, in: query, description: Outstanding reviews, schema: { type: boolean } }
+        - { name: eligible, in: query, description: Outstanding reviews the signed-in user can perform, schema: { type: boolean } }
+        - { name: upcoming, in: query, description: Published windows ending after now and starting before the end of the next six Manila dates, schema: { type: boolean } }
+      responses:
+        '200':
+          description: Up to 25 results with page and has_next
+        '401': { description: Verified staff session required }
+    post:
+      summary: Create a Draft change
+      description: The JSON request body limit is 872416 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeFields' }
+      responses:
+        '201': { $ref: '#/components/responses/ServiceDetail' }
+        '400': { description: Invalid fields }
+        '403': { description: Staff role or trusted origin required }
+        '413': { description: JSON request exceeds the record body limit }
+  /api/changes/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    get:
+      summary: Read the source record, assignees, evidence metadata, and review decisions
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '404': { description: Record not found }
+    put:
+      summary: Edit and transition the current version
+      description: Completion requires an outcome and non-blank validation results or evidence recorded at or after the server-recorded implementation start. The JSON request body limit is 872416 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ChangeFields' }
+                - type: object
+                  required: [version, status]
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    status: { $ref: '#/components/schemas/ChangeStatus' }
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '400': { description: Invalid transition or incomplete documentation }
+        '403': { description: Staff role, trusted origin or reviewer independence required }
+        '409': { description: Stale version }
+        '413': { description: JSON request exceeds the record body limit }
+  /api/changes/{id}/links:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    put:
+      summary: Link or unlink an existing record with version checking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceLinkEdit' }
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '404': { description: Source or target missing }
+        '409': { description: Stale version }
+  /api/changes/{id}/history:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    get:
+      summary: Read actor-attributed history, newest first
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Up to 25 activity entries with an optional before cursor }
+  /api/changes/{id}/evidence:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    post:
+      summary: Attach validation evidence to the current version
+      description: Attachments recorded before implementation are kept for reference and do not qualify for completion.
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { $ref: '#/components/responses/ServiceDetail' }
+        '409': { description: Stale version }
+        '413': { description: Evidence exceeds 25 MB }
+  /api/changes/{id}/evidence/{attachment}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+      - { name: attachment, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Download evidence on this record with a verified staff session
+      responses:
+        '200':
+          description: Forced download with nosniff
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { description: Evidence is outside the requested record or missing }
+  /api/changes/{id}/reviews:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    post:
+      summary: Record an independent prospective or retrospective decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, decision, comment]
+              properties:
+                version: { type: integer, minimum: 1 }
+                decision: { type: string, enum: [approved, rejected] }
+                comment: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200': { $ref: '#/components/responses/ServiceDetail' }
+        '400': { description: No outstanding review or invalid review fields }
+        '403': { description: Reviewer is not independent }
+        '409': { description: Stale version }
+  /api/service-links/{kind}/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [problem, change, ticket, task, project] } }
+    get:
+      summary: Read related source records in either direction
+      responses:
+        '200': { description: Related records identified by kind and ID }
   /api/dashboard:
     get:
       summary: Read department workload, deadlines, activity and current accomplishments
@@ -334,7 +588,7 @@ paths:
         '403': { description: Staff role required }
   /api/calendar:
     get:
-      summary: List source-derived all-day Calendar entries for verified staff
+      summary: List source-derived operational dates and scheduled Change windows for verified staff
       description: Each page reflects current source records in one statement snapshot. Changes between requests can affect later pages.
       parameters:
         - name: from
@@ -347,14 +601,14 @@ paths:
           required: true
           description: Exclusive Asia/Manila date
           schema: { type: string, format: date }
-        - { name: record_type, in: query, schema: { type: string, enum: [task, subtask, project, milestone] } }
+        - { name: record_type, in: query, schema: { type: string, enum: [task, subtask, project, milestone, change] } }
         - name: assignee
           in: query
           description: Positive staff ID or unassigned. Milestones use the owning project's assignments.
           schema: { type: string }
         - name: status
           in: query
-          description: Completed includes Done tasks and subtasks.
+          description: Completed includes Done tasks and subtasks and Completed Changes. Failed and rolled-back Changes appear in the default or All views.
           schema: { type: string, enum: [active_or_completed, active, completed, cancelled, all], default: active_or_completed }
         - name: cursor
           in: query
@@ -720,12 +974,22 @@ paths:
         '422': { description: Invalid JSON field type or enum value }
 components:
   responses:
+    ServiceDetail:
+      description: Service record and related metadata
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ServiceDetail' }
     OperationsSnapshot:
       description: A single statement snapshot. Summary sections contain up to eight rows each. Section requests return up to 25 rows.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/OperationsSnapshot' }
   parameters:
+    ServiceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
     OverviewCursor:
       name: cursor
       in: query
@@ -758,6 +1022,88 @@ components:
               username: { type: string }
               password: { type: string, format: password }
   schemas:
+    ServiceCommonFields:
+      type: object
+      required: [title, description]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, minLength: 1, maxLength: 8000 }
+        assignee_ids:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: integer, format: int64, minimum: 1 }
+    ProblemStatus:
+      type: string
+      enum: [open, investigating, known_error, resolved, closed, reopened, cancelled]
+    ChangeStatus:
+      type: string
+      enum: [draft, pending_review, planned, in_progress, completed, failed, rolled_back, cancelled]
+    ProblemFields:
+      allOf:
+        - { $ref: '#/components/schemas/ServiceCommonFields' }
+        - type: object
+          required: [priority]
+          properties:
+            priority: { type: string, enum: [low, medium, high, urgent] }
+            root_cause: { type: string, maxLength: 8000 }
+            investigation: { type: string, maxLength: 8000 }
+            workaround: { type: string, maxLength: 8000 }
+            resolution: { type: string, maxLength: 8000 }
+            reason: { type: string, maxLength: 8000 }
+    ChangeFields:
+      allOf:
+        - { $ref: '#/components/schemas/ServiceCommonFields' }
+        - type: object
+          required: [change_type, risk]
+          properties:
+            change_type: { type: string, enum: [standard, normal, emergency] }
+            risk: { type: string, enum: [low, medium, high, critical] }
+            justification: { type: string, maxLength: 8000 }
+            risk_assessment: { type: string, maxLength: 8000 }
+            impact: { type: string, maxLength: 8000 }
+            implementation_plan: { type: string, maxLength: 8000 }
+            rollback_plan: { type: string, maxLength: 8000 }
+            procedure_reference: { type: string, maxLength: 200 }
+            procedure_confirmed: { type: boolean }
+            planned_start_local: { type: string, nullable: true, description: Asia/Manila local datetime with minute precision, example: '2026-12-23T10:00' }
+            planned_end_local: { type: string, nullable: true, description: Asia/Manila local datetime with minute precision, example: '2026-12-23T11:00' }
+            outcome: { type: string, maxLength: 8000 }
+            validation: { type: string, maxLength: 8000 }
+            reason: { type: string, maxLength: 8000 }
+    ServiceLinkEdit:
+      type: object
+      required: [version, kind, target_id, linked]
+      properties:
+        version: { type: integer, minimum: 1 }
+        kind: { type: string, enum: [problem, change, ticket, task, project] }
+        target_id: { type: integer, format: int64, minimum: 1 }
+        linked: { type: boolean }
+    ServiceDetail:
+      type: object
+      required: [record, assignees, evidence, review]
+      properties:
+        record: { type: object, description: Source fields including ID, reference, status and version }
+        assignees: { type: array, items: { $ref: '#/components/schemas/TaskAssignee' } }
+        evidence:
+          type: array
+          items:
+            type: object
+            required: [id, filename, actor, uploaded_at]
+            properties:
+              id: { type: integer, format: int64 }
+              filename: { type: string }
+              actor: { type: string }
+              uploaded_at: { type: string, format: date-time }
+        review:
+          type: object
+          nullable: true
+          required: [outstanding, decision, can_review, history]
+          properties:
+            outstanding: { type: string, nullable: true, enum: [prior, retrospective, null] }
+            decision: { type: string, nullable: true, enum: [approved, rejected, null] }
+            can_review: { type: boolean }
+            history: { type: array, items: { type: object, description: Reviewer, timestamp, comments, decision and plan revision } }
     OperationsSnapshot:
       type: object
       required: [as_of, today, time_zone, ticket_status, ticket_priority, accomplishments_by_type, sections]
@@ -781,10 +1127,10 @@ components:
                 items: { $ref: '#/components/schemas/OperationsEntry' }
     OperationsEntry:
       type: object
-      required: [key, record_type, id, title, reference, status, priority, deadline, blocked, overdue, project_id, project_title, progress, actor, action, occurred_at]
+      required: [key, record_type, id, title, reference, status, priority, deadline, blocked, overdue, project_id, project_title, progress, actor, action, occurred_at, scheduled_at]
       properties:
         key: { type: string, description: Stable row key within the section }
-        record_type: { type: string, enum: [ticket, task, subtask, project, milestone] }
+        record_type: { type: string, enum: [ticket, task, subtask, project, milestone, problem, change] }
         id: { type: integer, format: int64 }
         title: { type: string }
         reference: { type: string, nullable: true }
@@ -805,22 +1151,25 @@ components:
         actor: { type: string, nullable: true }
         action: { type: string, nullable: true }
         occurred_at: { type: string, format: date-time, nullable: true }
+        scheduled_at: { type: string, format: date-time, nullable: true }
     CalendarEntry:
       type: object
-      required: [id, record_type, kind, date, source_id, title, status, overdue, project_id, project_title, milestone_id, milestone_title]
+      required: [id, record_type, kind, date, source_id, title, status, overdue, project_id, project_title, milestone_id, milestone_title, starts_at, ends_at]
       properties:
-        id: { type: string, example: 'project_start:42', description: Stable entry ID formed from kind and source ID }
-        record_type: { type: string, enum: [task, subtask, project, milestone] }
-        kind: { type: string, enum: [task_deadline, subtask_deadline, project_start, project_deadline, milestone_deadline] }
-        date: { type: string, format: date, description: All-day Asia/Manila date }
+        id: { type: string, example: 'project_start:42', description: Stable entry ID using the kind and source ID, plus the Manila date for Change windows }
+        record_type: { type: string, enum: [task, subtask, project, milestone, change] }
+        kind: { type: string, enum: [task_deadline, subtask_deadline, project_start, project_deadline, milestone_deadline, change_window] }
+        date: { type: string, format: date, description: Asia/Manila date, one entry per intersecting date for a Change window }
         source_id: { type: integer, format: int64 }
         title: { type: string }
-        status: { type: string, enum: [open, planned, in_progress, on_hold, done, completed, cancelled] }
+        status: { type: string, enum: [open, planned, in_progress, on_hold, done, completed, cancelled, failed, rolled_back] }
         overdue: { type: boolean, description: True for active deadlines before today in Asia/Manila }
         project_id: { type: integer, format: int64, nullable: true }
         project_title: { type: string, nullable: true }
         milestone_id: { type: integer, format: int64, nullable: true }
         milestone_title: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time, nullable: true }
+        ends_at: { type: string, format: date-time, nullable: true, description: Exclusive scheduled Change end }
     TaskStatus:
       type: string
       enum: [open, in_progress, on_hold, done, cancelled]

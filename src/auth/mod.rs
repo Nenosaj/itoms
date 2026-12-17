@@ -9,6 +9,9 @@ mod operations_tests;
 #[path = "../projects/integration.rs"]
 mod project_tests;
 #[cfg(test)]
+#[path = "../service/integration.rs"]
+mod service_tests;
+#[cfg(test)]
 #[path = "../tasks/integration.rs"]
 mod task_tests;
 #[cfg(test)]
@@ -137,6 +140,7 @@ fn routes(auth: Arc<Auth>) -> Router {
         .merge(crate::projects::routes())
         .merge(crate::calendar::routes())
         .merge(crate::operations::routes())
+        .merge(crate::service::routes())
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn_with_state(
             auth.clone(),

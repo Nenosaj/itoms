@@ -6,8 +6,8 @@ WITH clock AS (
     FROM clock
 ), sections AS (
     SELECT name FROM unnest(CASE WHEN $1::bigint IS NULL THEN
-        ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','overdue','upcoming','activity','accomplishments']
-    ELSE ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','milestones','overdue','due_today','upcoming','contributions'] END) AS names(name)
+        ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','overdue','upcoming','activity','accomplishments','problems','scheduled_changes','reviews']
+    ELSE ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','milestones','overdue','due_today','upcoming','contributions','problems','changes','reviews'] END) AS names(name)
     WHERE $2::text IS NULL OR name=$2
 ), tickets_in_scope AS (
     SELECT t.id, t.title, 'IT-' || lpad(t.id::text, greatest(6, length(t.id::text)), '0') AS reference,
@@ -84,6 +84,23 @@ WITH clock AS (
     FROM project_milestones m WHERE $1::bigint IS NULL AND ($2::text IS NULL OR $2='accomplishments') AND m.status='completed'
 ), recent_outcomes AS (
     SELECT o.* FROM outcomes o CROSS JOIN bounds b WHERE o.occurred_at BETWEEN b.recent_from AND b.as_of
+), service_work AS (
+    SELECT bucket.section,c.kind,c.id,c.title,c.reference,c.status,c.priority,r.outstanding,
+           CASE WHEN bucket.section='scheduled_changes' THEN (extract(epoch FROM w.planned_start)*1000000)::bigint
+                ELSE -(extract(epoch FROM c.updated_at)*1000000)::bigint END AS sort_key
+    FROM service_catalog c CROSS JOIN bounds b
+    LEFT JOIN changes w ON c.kind='change' AND w.id=c.id
+    LEFT JOIN current_change_review r ON c.kind='change' AND r.id=c.id
+    CROSS JOIN LATERAL (VALUES
+        (CASE WHEN c.kind='problem' AND c.status NOT IN ('resolved','closed','cancelled') THEN 'problems'
+              WHEN $1::bigint IS NOT NULL AND c.kind='change' AND c.status IN ('draft','pending_review','planned','in_progress') THEN 'changes' END),
+        (CASE WHEN $1::bigint IS NULL AND w.status IN ('planned','in_progress') AND w.planned_end>b.as_of
+                   AND w.planned_start<((b.today+7)::timestamp AT TIME ZONE 'Asia/Manila') THEN 'scheduled_changes' END),
+        (CASE WHEN r.outstanding IS NOT NULL AND ($1::bigint IS NULL OR NOT ($1=ANY(r.ineligible_reviewers))) THEN 'reviews' END)
+    ) bucket(section)
+    WHERE $2::text IS NULL AND bucket.section IS NOT NULL AND
+        (bucket.section='reviews' OR $1::bigint IS NULL OR EXISTS (SELECT 1 FROM service_assignments a WHERE a.user_id=$1
+              AND CASE WHEN c.kind='problem' THEN a.problem_id=c.id ELSE a.change_id=c.id END))
 ), entries AS (
     SELECT bucket.section,w.record_type,w.id,w.title,w.reference,w.status,w.priority,w.deadline,w.blocked,w.overdue,w.project_id,
            CASE WHEN bucket.section IN ('overdue','due_today','upcoming') THEN 0 ELSE w.rank END AS rank,
@@ -104,6 +121,9 @@ WITH clock AS (
     SELECT 'accomplishments',o.record_type,o.id,o.title,NULL,o.status,NULL,NULL,false,false,o.project_id,0,
            -(extract(epoch FROM o.occurred_at)*1000000)::bigint,o.row_id,o.actor_id,o.action,o.occurred_at
     FROM recent_outcomes o
+    UNION ALL
+    SELECT s.section,s.kind,s.id,s.title,s.reference,s.status,s.priority,NULL,false,false,NULL,0,s.sort_key,s.id,NULL,s.outstanding,NULL
+    FROM service_work s
 ), totals AS (
     SELECT section,count(*) AS total FROM entries GROUP BY section
 ), ranked AS (
@@ -115,10 +135,11 @@ WITH clock AS (
         'key',r.record_type || ':' || r.row_id,'record_type',r.record_type,'id',r.id,'title',r.title,'reference',r.reference,
         'status',r.status,'priority',r.priority,'deadline',r.deadline,'blocked',r.blocked,'overdue',r.overdue,
         'project_id',r.project_id,'project_title',p.title,'actor',u.username,'action',r.action,'occurred_at',r.occurred_at,
-        'sort_key',r.sort_key,'row_id',r.row_id,'progress',progress.data
+        'sort_key',r.sort_key,'row_id',r.row_id,'progress',progress.data,'scheduled_at',w.planned_start
     ) ORDER BY r.position) AS items
     FROM ranked r LEFT JOIN projects p ON p.id=r.project_id AND r.record_type='milestone'
     LEFT JOIN auth_users u ON u.id=r.actor_id
+    LEFT JOIN changes w ON r.record_type='change' AND w.id=r.id
     LEFT JOIN LATERAL (
         SELECT jsonb_build_object('done',p.done_tasks,'eligible',p.eligible_tasks) AS data
         FROM project_display p WHERE r.section='projects' AND p.id=r.id AND r.position<=$6::bigint

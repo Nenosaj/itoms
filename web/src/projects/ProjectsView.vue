@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import LinkedServiceRecords from "../service/LinkedServiceRecords.vue";
 import {
   filtersFromHash,
   listQuery,
@@ -435,6 +436,11 @@ async function save(fields: object) {
       @cancel="cancel"
     />
     <template v-else-if="selected && project && !loading">
+      <LinkedServiceRecords
+        v-if="!isMilestone"
+        kind="project"
+        :id="project.id"
+      />
       <section
         class="task-panel space-y-3"
         :aria-label="isMilestone ? 'Milestone details' : 'Project details'"

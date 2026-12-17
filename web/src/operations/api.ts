@@ -3,6 +3,8 @@ export type RecordType =
   | "task"
   | "subtask"
   | "project"
+  | "problem"
+  | "change"
   | "milestone";
 export type SectionName =
   | "tickets"
@@ -17,7 +19,11 @@ export type SectionName =
   | "upcoming"
   | "activity"
   | "accomplishments"
-  | "contributions";
+  | "contributions"
+  | "problems"
+  | "changes"
+  | "scheduled_changes"
+  | "reviews";
 
 export type Entry = {
   key: string;
@@ -36,6 +42,7 @@ export type Entry = {
   actor: string | null;
   action: string | null;
   occurred_at: string | null;
+  scheduled_at: string | null;
 };
 
 export type Section = {
@@ -102,5 +109,9 @@ export function sourceLink(row: Entry) {
       return `#projects/${row.id}`;
     case "milestone":
       return `#projects/${row.project_id}/milestones/${row.id}`;
+    case "problem":
+      return `#problems/${row.id}`;
+    case "change":
+      return `#changes/${row.id}`;
   }
 }

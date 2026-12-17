@@ -141,7 +141,35 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
     .execute(&owner)
     .await
     .unwrap();
+    {
+        let mut conn = owner.acquire().await.unwrap();
+        let projects = migrator
+            .iter()
+            .find(|migration| migration.version == 7)
+            .unwrap();
+        conn.apply(projects).await.unwrap();
+    }
+    let (status, project) = json_call(
+        &app,
+        "POST",
+        "/api/projects",
+        &auth,
+        json!({"title":"Published baseline project","priority":"medium","assignee_ids":[actor]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
     migrator.run(&owner).await.unwrap();
+    assert_eq!(
+        json_call(
+            &app,
+            "GET",
+            &format!("/api/projects/{}", project["id"]),
+            &auth,
+            Value::Null
+        )
+        .await,
+        (StatusCode::OK, project)
+    );
     assert_eq!(
         json_call(&app, "GET", &ticket_path, &auth, Value::Null).await,
         (StatusCode::OK, before)

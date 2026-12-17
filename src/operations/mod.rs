@@ -69,6 +69,8 @@ enum RecordType {
     Subtask,
     Project,
     Milestone,
+    Problem,
+    Change,
 }
 
 impl RecordType {
@@ -79,6 +81,8 @@ impl RecordType {
             Self::Subtask => "subtask",
             Self::Project => "project",
             Self::Milestone => "milestone",
+            Self::Problem => "problem",
+            Self::Change => "change",
         }
     }
 }
@@ -111,6 +115,7 @@ struct Entry {
     actor: Option<String>,
     action: Option<String>,
     occurred_at: Option<String>,
+    scheduled_at: Option<String>,
     #[serde(skip_serializing)]
     sort_key: i64,
     #[serde(skip_serializing)]

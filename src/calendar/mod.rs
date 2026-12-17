@@ -24,6 +24,7 @@ enum RecordType {
     Subtask,
     Project,
     Milestone,
+    Change,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -44,6 +45,7 @@ impl RecordType {
             Self::Subtask => "subtask",
             Self::Project => "project",
             Self::Milestone => "milestone",
+            Self::Change => "change",
         }
     }
 }
@@ -68,6 +70,7 @@ enum Kind {
     ProjectStart,
     ProjectDeadline,
     MilestoneDeadline,
+    ChangeWindow,
 }
 
 impl Kind {
@@ -78,6 +81,7 @@ impl Kind {
             Self::ProjectStart => "project_start",
             Self::ProjectDeadline => "project_deadline",
             Self::MilestoneDeadline => "milestone_deadline",
+            Self::ChangeWindow => "change_window",
         }
     }
 }
@@ -92,6 +96,8 @@ enum Status {
     Done,
     Completed,
     Cancelled,
+    Failed,
+    RolledBack,
 }
 
 #[derive(Deserialize)]
@@ -125,6 +131,8 @@ struct Entry {
     project_title: Option<String>,
     milestone_id: Option<i64>,
     milestone_title: Option<String>,
+    starts_at: Option<String>,
+    ends_at: Option<String>,
     title: String,
     status: Status,
     overdue: bool,

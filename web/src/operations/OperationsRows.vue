@@ -11,6 +11,8 @@ const types = {
   subtask: "Subtask",
   project: "Project",
   milestone: "Milestone",
+  problem: "Problem",
+  change: "Change",
 };
 const actions: Record<string, string> = {
   created: "Created",
@@ -62,6 +64,16 @@ const titleCase = (value: string) =>
           }}
         </StatusBadge>
         <StatusBadge>{{ titleCase(row.status) }}</StatusBadge>
+        <StatusBadge
+          v-if="row.action === 'prior' || row.action === 'retrospective'"
+          variant="destructive"
+        >
+          {{
+            row.action === "prior"
+              ? "Peer approval required"
+              : "Retrospective review due"
+          }}
+        </StatusBadge>
         <StatusBadge v-if="row.blocked" variant="destructive"
           >Blocked</StatusBadge
         >
@@ -78,6 +90,9 @@ const titleCase = (value: string) =>
       </p>
       <p v-if="row.deadline" class="text-muted mt-1 text-sm">
         Due <time :datetime="row.deadline">{{ formatDay(row.deadline) }}</time>
+      </p>
+      <p v-if="row.scheduled_at" class="text-muted mt-1 text-sm">
+        Scheduled {{ dateTime(row.scheduled_at) }} (Asia/Manila)
       </p>
       <p v-if="row.progress" class="text-muted mt-1 text-sm">
         {{

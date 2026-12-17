@@ -8,6 +8,7 @@ import {
   watchPostEffect,
 } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import LinkedServiceRecords from "../service/LinkedServiceRecords.vue";
 import {
   filtersFromHash,
   listQuery,
@@ -759,6 +760,11 @@ async function saveMembership() {
           </div>
         </dl>
       </section>
+      <LinkedServiceRecords
+        v-if="!creatingSubtask && !editing"
+        kind="task"
+        :id="task.id"
+      />
       <section
         v-if="projectsAvailable && !creatingSubtask && !editing"
         class="task-panel space-y-2"

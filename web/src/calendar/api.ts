@@ -5,6 +5,7 @@ export const recordTypes = {
   subtask: "Subtask",
   project: "Project",
   milestone: "Milestone",
+  change: "Change",
 } as const;
 
 export const statusFilters = {
@@ -21,6 +22,7 @@ export const entryKinds = {
   project_start: "Project start",
   project_deadline: "Project deadline",
   milestone_deadline: "Milestone deadline",
+  change_window: "Scheduled change",
 } as const;
 
 export const entryStatuses = {
@@ -31,6 +33,8 @@ export const entryStatuses = {
   done: "Done",
   completed: "Completed",
   cancelled: "Cancelled",
+  failed: "Failed",
+  rolled_back: "Rolled Back",
 } as const;
 
 export type Filters = {
@@ -52,6 +56,8 @@ export type Entry = {
   project_title: string | null;
   milestone_id: number | null;
   milestone_title: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
 };
 
 export type CalendarPage = {
@@ -95,5 +101,7 @@ export function sourceLink(entry: Entry) {
       return `#projects/${entry.source_id}`;
     case "milestone":
       return `#projects/${entry.project_id}/milestones/${entry.source_id}`;
+    case "change":
+      return `#changes/${entry.source_id}`;
   }
 }

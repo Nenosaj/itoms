@@ -17,7 +17,7 @@ static FILE_TRANSFERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_ne
 
 type Result<T> = std::result::Result<T, Error>;
 
-enum Error {
+pub(crate) enum Error {
     Auth(auth::Error),
     Invalid(&'static str),
     Missing,
@@ -677,27 +677,7 @@ async fn upload(
     Query(input): Query<UploadName>,
     request: Request,
 ) -> Result<(StatusCode, Json<Value>)> {
-    let _permit = FILE_TRANSFERS.try_acquire().map_err(|_| Error::Busy)?;
-    let bytes = tokio::time::timeout(
-        std::time::Duration::from_secs(30),
-        to_bytes(request.into_body(), FILE_LIMIT),
-    )
-    .await
-    .map_err(|_| Error::Invalid("Upload timed out."))?
-    .map_err(|error| {
-        if std::error::Error::source(&error)
-            .is_some_and(|cause| cause.is::<http_body_util::LengthLimitError>())
-        {
-            Error::TooLarge
-        } else {
-            Error::Invalid("The upload could not be read.")
-        }
-    })?;
-    if !allowed_file(&input.name, &bytes) {
-        return Err(Error::Invalid(
-            "Use a safe filename and a matching PDF, PNG, JPEG, TXT, LOG or CSV file.",
-        ));
-    }
+    let (_permit, bytes) = read_attachment(&input.name, request).await?;
     let mut tx = auth.pool.begin().await?;
     staff.recheck(&mut tx).await?;
     touch(&mut tx, id).await?;
@@ -717,12 +697,44 @@ async fn upload(
     Ok((StatusCode::CREATED, get_ticket(&auth.pool, id).await?))
 }
 
+pub(crate) fn transfer_slot() -> Result<tokio::sync::SemaphorePermit<'static>> {
+    FILE_TRANSFERS.try_acquire().map_err(|_| Error::Busy)
+}
+
+pub(crate) async fn read_attachment(
+    name: &str,
+    request: Request,
+) -> Result<(tokio::sync::SemaphorePermit<'static>, Bytes)> {
+    let permit = transfer_slot()?;
+    let bytes = tokio::time::timeout(
+        std::time::Duration::from_secs(30),
+        to_bytes(request.into_body(), FILE_LIMIT),
+    )
+    .await
+    .map_err(|_| Error::Invalid("Upload timed out."))?
+    .map_err(|error| {
+        if std::error::Error::source(&error)
+            .is_some_and(|cause| cause.is::<http_body_util::LengthLimitError>())
+        {
+            Error::TooLarge
+        } else {
+            Error::Invalid("The upload could not be read.")
+        }
+    })?;
+    if !allowed_file(name, &bytes) {
+        return Err(Error::Invalid(
+            "Use a safe filename and a matching PDF, PNG, JPEG, TXT, LOG or CSV file.",
+        ));
+    }
+    Ok((permit, bytes))
+}
+
 async fn download(
     State(auth): State<Arc<Auth>>,
     _staff: Staff,
     Path((id, attachment)): Path<(i64, i64)>,
 ) -> Result<Response> {
-    let permit = FILE_TRANSFERS.try_acquire().map_err(|_| Error::Busy)?;
+    let permit = transfer_slot()?;
     let (name, bytes): (String, Vec<u8>) = sqlx::query_as(
         "SELECT filename, file_bytes FROM ticket_attachments WHERE ticket_id = $1 AND id = $2",
     )
@@ -731,6 +743,14 @@ async fn download(
     .fetch_optional(&auth.pool)
     .await?
     .ok_or(Error::Missing)?;
+    attachment_response(name, bytes, permit)
+}
+
+pub(crate) fn attachment_response(
+    name: String,
+    bytes: Vec<u8>,
+    permit: tokio::sync::SemaphorePermit<'static>,
+) -> Result<Response> {
     let disposition = HeaderValue::from_str(&format!("attachment; filename=\"{name}\""))
         .map_err(|_| Error::Internal)?;
     // Hold the transfer slot while the response body is buffered for the client.
