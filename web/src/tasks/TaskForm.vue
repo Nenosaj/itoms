@@ -53,6 +53,7 @@ onMounted(() => {
         id="task-edit-title"
         ref="titleInput"
         v-model="fields.title"
+        :readonly="Boolean(initial?.maintenance)"
         required
         maxlength="160"
     /></label>
@@ -61,13 +62,18 @@ onMounted(() => {
       <textarea
         id="task-edit-description"
         v-model="fields.description"
+        :readonly="Boolean(initial?.maintenance)"
         rows="4"
         maxlength="8000"
       />
     </label>
     <div>
       <label for="task-edit-priority">Priority</label>
-      <select id="task-edit-priority" v-model="fields.priority">
+      <select
+        id="task-edit-priority"
+        v-model="fields.priority"
+        :disabled="Boolean(initial?.maintenance)"
+      >
         <option
           v-for="(caption, value) in priorities"
           :key="value"
@@ -82,6 +88,7 @@ onMounted(() => {
       <input
         id="task-edit-deadline"
         v-model="fields.deadline"
+        :disabled="Boolean(initial?.maintenance)"
         type="date"
         min="0001-01-01"
         max="9999-12-31"
@@ -131,7 +138,10 @@ onMounted(() => {
         maxlength="1000"
       />
     </label>
-    <fieldset class="min-w-0 sm:col-span-2">
+    <fieldset
+      class="min-w-0 sm:col-span-2"
+      :disabled="Boolean(initial?.maintenance)"
+    >
       <legend class="font-medium">Assignees (optional, up to two)</legend>
       <p v-if="!assignees.length" class="text-muted mt-1 text-sm">
         No eligible IT accounts.

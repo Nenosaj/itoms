@@ -8,6 +8,7 @@ export const recordTypes = {
   change: "Change",
   finding: "Finding",
   risk: "Risk",
+  maintenance_schedule: "Preventive maintenance",
 } as const;
 
 export const statusFilters = {
@@ -28,6 +29,8 @@ export const entryKinds = {
   remediation_deadline: "Remediation deadline",
   treatment_deadline: "Treatment deadline",
   risk_review: "Risk review",
+  maintenance_occurrence: "Maintenance task",
+  maintenance_schedule: "Scheduled maintenance",
 } as const;
 
 export const entryStatuses = {
@@ -57,7 +60,7 @@ export type Filters = {
 
 export type Entry = {
   id: string;
-  record_type: keyof typeof recordTypes;
+  record_type: keyof typeof recordTypes | "maintenance_task";
   kind: keyof typeof entryKinds;
   date: string;
   title: string;
@@ -119,5 +122,9 @@ export function sourceLink(entry: Entry) {
       return `#findings/${entry.source_id}`;
     case "risk":
       return `#risks/${entry.source_id}`;
+    case "maintenance_task":
+      return `#tasks/${entry.source_id}`;
+    case "maintenance_schedule":
+      return `#maintenance/schedules/${entry.source_id}`;
   }
 }

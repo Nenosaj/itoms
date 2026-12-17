@@ -6,6 +6,9 @@ mod crypto;
 #[path = "../service/governance_tests.rs"]
 mod governance_tests;
 #[cfg(test)]
+#[path = "../maintenance/tests.rs"]
+mod maintenance_tests;
+#[cfg(test)]
 #[path = "../operations/integration.rs"]
 mod operations_tests;
 #[cfg(test)]
@@ -140,6 +143,7 @@ fn routes(auth: Arc<Auth>) -> Router {
         .route("/api/auth/users", post(create_user))
         .merge(crate::tickets::routes())
         .merge(crate::tasks::routes())
+        .merge(crate::maintenance::routes())
         .merge(crate::projects::routes())
         .merge(crate::calendar::routes())
         .merge(crate::operations::routes())

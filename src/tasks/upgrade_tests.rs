@@ -188,7 +188,41 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
         .bind(problem).bind(actor).execute(&owner).await.unwrap();
     sqlx::query("INSERT INTO service_evidence(problem_id,actor_id,filename,file_bytes) VALUES ($1,$2,'before.txt',decode('4142','hex'))")
         .bind(problem).bind(actor).execute(&owner).await.unwrap();
+    {
+        let mut conn = owner.acquire().await.unwrap();
+        conn.apply(migrator.iter().find(|m| m.version == 9).unwrap())
+            .await
+            .unwrap();
+    }
+    let risk: i64=sqlx::query_scalar("INSERT INTO risks(title,description,initial_likelihood,initial_impact,strategy,created_by)
+        VALUES ('Existing synthetic risk','Preserve through maintenance upgrade',4,3,'mitigate',$1) RETURNING id")
+        .bind(actor).fetch_one(&owner).await.unwrap();
+    sqlx::query("INSERT INTO service_links (risk_id,problem_id) VALUES ($1,$2)")
+        .bind(risk)
+        .bind(problem)
+        .execute(&owner)
+        .await
+        .unwrap();
     migrator.run(&owner).await.unwrap();
+    let (status, risk_detail) = json_call(
+        &app,
+        "GET",
+        &format!("/api/risks/{risk}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(risk_detail["record"]["initial_score"], 12);
+    let (_, risk_links) = json_call(
+        &app,
+        "GET",
+        &format!("/api/service-links/risk/{risk}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(risk_links["items"][0]["id"], problem);
     let (status, service_record) = json_call(
         &app,
         "GET",
@@ -209,7 +243,13 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(service_links["items"][0]["id"], old_task);
+    assert!(
+        service_links["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["kind"] == "task" && entry["id"] == old_task)
+    );
     let (status, service_history) = json_call(
         &app,
         "GET",

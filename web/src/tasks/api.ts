@@ -1,4 +1,5 @@
 import type { Membership, MilestoneLink, ProjectLink } from "../projects/api";
+import type { MaintenanceTask } from "../maintenance/api";
 
 export const statuses = {
   open: "Open",
@@ -67,6 +68,7 @@ export const activityNames = {
 } as const;
 
 export type TaskDetail = TaskSummary & {
+  maintenance?: MaintenanceTask | null;
   description: string;
   allowed_statuses: Status[];
   transition_reasons: Partial<Record<Status, string>>;

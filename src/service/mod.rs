@@ -558,7 +558,12 @@ async fn source_links(
             UNION ALL SELECT 'ticket',id,title,reference FROM ticket_display WHERE x.kind='ticket' AND id=x.id
             UNION ALL SELECT 'task',id,title,NULL FROM tasks WHERE x.kind='task' AND id=x.id
             UNION ALL SELECT 'project',id,title,'PRJ-'||lpad(id::text,greatest(6,length(id::text)),'0') FROM projects WHERE x.kind='project' AND id=x.id
-        ) related ON true WHERE l.{}=$1 AND x.kind<>$2 ORDER BY related.kind,related.id",kind.column());
+        ) related ON true WHERE l.{}=$1 AND x.kind<>$2
+        UNION ALL
+        SELECT jsonb_build_object('kind','maintenance','id',s.id,'title',s.title,'reference',s.reference)
+        FROM maintenance_links l JOIN maintenance_schedule_display s ON s.id=l.schedule_id
+        WHERE CASE $2 WHEN 'finding' THEN l.finding_id WHEN 'risk' THEN l.risk_id
+                      WHEN 'change' THEN l.change_id WHEN 'project' THEN l.project_id END=$1",kind.column());
     let rows: Vec<Value> = sqlx::query_scalar(&sql)
         .bind(id)
         .bind(kind.key())

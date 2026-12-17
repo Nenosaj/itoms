@@ -6,7 +6,8 @@ export type Kind =
   | "task"
   | "project"
   | "finding"
-  | "risk";
+  | "risk"
+  | "maintenance";
 export const moduleKinds = {
   problems: "problem",
   changes: "change",
@@ -91,12 +92,14 @@ export const labels: Record<Kind, string> = {
   change: "Change",
   finding: "Finding",
   risk: "Risk",
+  maintenance: "Maintenance schedule",
   ticket: "Ticket",
   task: "Task",
   project: "Project",
 };
 
 export function relatedHref(row: Related) {
+  if (row.kind === "maintenance") return `#maintenance/schedules/${row.id}`;
   return `#${row.kind}s/${row.id}`;
 }
 export function caption(status: string) {

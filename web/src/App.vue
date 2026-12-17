@@ -4,6 +4,7 @@ import AuthGate from "./AuthGate.vue";
 import CalendarView from "./calendar/CalendarView.vue";
 import StatusBadge from "./components/ui/StatusBadge.vue";
 import { check } from "./probes";
+import MaintenanceView from "./maintenance/MaintenanceView.vue";
 import OperationsView from "./operations/OperationsView.vue";
 import ProjectsView from "./projects/ProjectsView.vue";
 import ServiceView from "./service/ServiceView.vue";
@@ -13,7 +14,6 @@ import TicketsView from "./tickets/TicketsView.vue";
 
 const accountRevision = ref(0);
 const groups = {
-  Governance: ["Preventive Maintenance", "Findings", "Risks"],
   Resources: ["Knowledge Base", "Application Hub"],
   Administration: ["Reports & Analytics", "Activity Logs", "Settings"],
 };
@@ -45,6 +45,12 @@ const calendarRoute = computed(() =>
 );
 const showsOverview = computed(() => locationHash.value === "#overview");
 const showsWorkspace = computed(() => locationHash.value === "#workspace");
+const showsMaintenance = computed(() =>
+  /^#maintenance(?:[/?]|$)/.test(locationHash.value),
+);
+const maintenanceRoute = computed(() =>
+  locationHash.value.replace(/^#maintenance\/?/, ""),
+);
 const serviceModule = computed(
   () =>
     /^#(problems|changes|findings|risks)(?:[/?]|$)/.exec(
@@ -62,6 +68,7 @@ const showsDashboard = computed(
     !showsTasks.value &&
     !showsProjects.value &&
     !showsCalendar.value &&
+    !showsMaintenance.value &&
     !serviceModule.value,
 );
 
@@ -182,6 +189,13 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
             :class="serviceModule === name && 'bg-teal-300/15 text-teal-200'"
             >{{ caption(name) }}</a
           >
+          <a
+            href="#maintenance"
+            :aria-current="showsMaintenance ? 'page' : undefined"
+            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+            :class="showsMaintenance && 'bg-teal-300/15 text-teal-200'"
+            >Preventive Maintenance</a
+          >
           <details class="mt-4 md:hidden">
             <summary class="cursor-pointer py-2">Planned modules</summary>
             <ul class="space-y-2 pl-3 text-slate-300">
@@ -237,6 +251,11 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
           :key="serviceModule"
           :module="serviceModule"
           :route="serviceRoute"
+          :account-revision="accountRevision"
+        />
+        <MaintenanceView
+          v-else-if="showsMaintenance"
+          :route="maintenanceRoute"
           :account-revision="accountRevision"
         />
         <OperationsView

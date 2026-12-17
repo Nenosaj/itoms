@@ -6,6 +6,8 @@ export type RecordType =
   | "problem"
   | "finding"
   | "risk"
+  | "maintenance_task"
+  | "maintenance_schedule"
   | "change"
   | "milestone";
 export type SectionName =
@@ -30,6 +32,9 @@ export type SectionName =
   | "elevated_risks"
   | "remediation_overdue"
   | "risk_reviews"
+  | "maintenance_upcoming"
+  | "maintenance_overdue"
+  | "maintenance_completed"
   | "reviews";
 
 export type Entry = {
@@ -124,5 +129,9 @@ export function sourceLink(row: Entry) {
       return `#findings/${row.id}`;
     case "risk":
       return `#risks/${row.id}`;
+    case "maintenance_task":
+      return `#tasks/${row.id}`;
+    case "maintenance_schedule":
+      return `#maintenance/schedules/${row.id}`;
   }
 }

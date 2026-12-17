@@ -18,6 +18,7 @@ import ProjectPicker from "../projects/ProjectPicker.vue";
 import { membershipLabel, type Membership } from "../projects/api";
 import TaskForm from "./TaskForm.vue";
 import TaskPrerequisites from "./TaskPrerequisites.vue";
+import MaintenanceTaskPanel from "../maintenance/MaintenanceTaskPanel.vue";
 import {
   activityNames,
   dateTime,
@@ -81,6 +82,7 @@ const creating = computed(() => path.value === "new");
 const canChangeMembership = computed(
   () =>
     task.value &&
+    !task.value.maintenance &&
     task.value.parent_id === null &&
     !["done", "cancelled"].includes(task.value.status) &&
     ![task.value.project?.status, task.value.milestone?.status].some(
@@ -90,6 +92,7 @@ const canChangeMembership = computed(
 const canAddSubtask = computed(
   () =>
     task.value &&
+    !task.value.maintenance &&
     task.value.parent_id === null &&
     !["done", "cancelled"].includes(task.value.status),
 );
@@ -735,7 +738,8 @@ async function saveMembership() {
           <div>
             <dt class="text-muted text-sm">Created</dt>
             <dd class="break-words">
-              {{ task.creator }} · {{ dateTime(task.created_at) }}
+              {{ task.maintenance ? "Maintenance scheduler" : task.creator }} ·
+              {{ dateTime(task.created_at) }}
             </dd>
           </div>
           <div>
@@ -760,13 +764,32 @@ async function saveMembership() {
           </div>
         </dl>
       </section>
+      <MaintenanceTaskPanel
+        v-if="task.maintenance && !editing"
+        :key="task.version"
+        :task="task"
+        @reload="
+          focusAfterSave = task.id;
+          load();
+        "
+        @updated="
+          (updated) => {
+            if (task?.id === updated.id) {
+              task = updated;
+              focusAfterSave = updated.id;
+            }
+          }
+        "
+      />
       <LinkedServiceRecords
         v-if="!creatingSubtask && !editing"
         kind="task"
         :id="task.id"
       />
       <section
-        v-if="projectsAvailable && !creatingSubtask && !editing"
+        v-if="
+          projectsAvailable && !creatingSubtask && !editing && !task.maintenance
+        "
         class="task-panel space-y-2"
         aria-labelledby="task-membership"
       >
@@ -870,7 +893,7 @@ async function saveMembership() {
         </button>
       </section>
       <TaskPrerequisites
-        v-if="relationshipsAvailable && !creatingSubtask"
+        v-if="relationshipsAvailable && !creatingSubtask && !task.maintenance"
         :key="task.id"
         :task="task"
         :editable="!editing && !editingMembership"

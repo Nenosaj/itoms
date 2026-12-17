@@ -1,5 +1,29 @@
 # Project status
 
+## Preventive Maintenance V1
+
+Implemented against Infrastructure Governance baseline `579c17f4bf8b3502eaf2d4be4799b29b307413b4`. Maintenance templates and PM schedules produce versioned, independently assigned top-level Tasks. Occurrences retain their original date and template snapshot. Completion uses the ordinary Task endpoint and requires mandatory checklist items and notes. Skip, reschedule and reopen have dedicated reasoned actions. Reopening clears current progress and preserves earlier results and evidence.
+
+The scheduler runs on startup and every 30 seconds, up to 20 occurrences per tick per instance. Atomic inserts and a database uniqueness constraint protect the recurrence cursor. Failures are logged and retried without losing the occurrence. Resuming catches up missed dates, including the pause period. Dashboard and My Workspace provide upcoming and overdue alerts through their existing sections. Calendar includes projected and generated dates without a duplicate Task marker. A separate notification inbox is outside this implementation.
+
+Verification passed **52 tests, 0 failed** across 47 Rust/PostgreSQL and five frontend unit tests. Formatting, strict Clippy, lint, type checking, both builds, OpenAPI validation and `git diff --check` passed. Migration `0010` was exercised on populated disposable data. Existing environments were preserved. The package remains uncommitted and awaits consolidated independent acceptance, including live Chrome verification.
+
+### Independent acceptance, 2026-12-17
+
+**Passed independent acceptance and ready for manual review.** Fixed a scheduling defect that let one repeatedly failing occurrence block the rest of the batch. The worker now leaves the failed date pending and reaches other schedules across tick limits. Also added a reload action to execution errors. In live Chrome a stale write preserved the draft, focused the error, then reloaded the current Task and restored heading focus.
+
+The final regression passed **78 cases, 0 failed, 0 skipped** across 49 Rust/PostgreSQL, five frontend unit, 14 mocked Chrome UI and ten live Chrome/HTTP cases. Formatting, strict Clippy, lint, type checking, both builds, OpenAPI and `git diff --check` passed. Tests exercised all recurrence rules, month-end and leap-year anchoring, lead time, startup and periodic generation, restart, multi-batch catch-up, fairness with 20 failed dates, atomic rollback, concurrent workers, stale writes, and preserved occurrence identity after rescheduling. The lead window was also checked on both sides of Manila midnight.
+
+Two authenticated synthetic Chrome sessions verified template creation and versioned edits, snapshot retention, real schedule generation and joint assignments, required checklist enforcement through the ordinary Task API, evidence upload, completion attribution, reopen history, rescheduling and skipping. Verified Dashboard and Workspace alerts, distinct workload and accomplishment counts, Calendar entries without duplicate Task markers, and reverse links to Findings, Risks, Projects and Changes. Schedule and execution forms fit at 375, 768 and 1440 px. Keyboard navigation and error recovery passed.
+
+The private persistent development backup restored to a disposable database on the existing isolated PostgreSQL instance. All 27 existing relation fingerprints matched after restore, rehearsal and application of migration `0010` to persistent development. Migration checksums, validated constraints and runtime grants matched on persistent development and review PostgreSQL. The [manual review app](http://127.0.0.1:5176/#maintenance) returned HTTP 200 for health and readiness with synthetic data. Browser verification covered Chrome.
+
+### Formal development acceptance and phase completion, 2026-12-17
+
+**Preventive Maintenance V1 is formally accepted for development, and the Preventive Maintenance phase is complete.** The publication checkpoint uses baseline `579c17f4bf8b3502eaf2d4be4799b29b307413b4` and reuses **78 passed, 0 failed, 0 skipped**. Independent verification and manual usability review confirmed schedule fairness, stale execution recovery, anchored recurrence, Manila date boundaries, concurrent generation, rollback, startup recovery and multi-batch catch-up. Migration `0010` succeeded after verified backup restoration and rehearsal, with all 27 existing relation fingerprints matching.
+
+Upcoming and overdue alerts use Dashboard and My Workspace. Browser verification covered Chrome. Production deployment and the next development package require separate approval.
+
 ## Infrastructure Governance V1 — Findings and Risks
 
 Implemented against accepted Service Management baseline `c18e8c2ccc1a2f58509528c1391dccd0ee12c42e`. Findings and Risks have staff-only lists and details, stable references, assignments, linked records, evidence, versioned edits and transactional history. Finding resolution preserves prior remediation results when reopened. PostgreSQL computes risk scores and classifications, keeps partial residual assessments unscored, and retains assessment and review history.

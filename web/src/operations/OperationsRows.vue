@@ -15,6 +15,8 @@ const types = {
   change: "Change",
   finding: "Finding",
   risk: "Risk",
+  maintenance_task: "Maintenance task",
+  maintenance_schedule: "Maintenance schedule",
 };
 const actions: Record<string, string> = {
   created: "Created",

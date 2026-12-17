@@ -789,11 +789,191 @@ paths:
       summary: Read related source records in either direction
       responses:
         '200': { description: Related records identified by kind and ID }
+  /api/maintenance:
+    get:
+      summary: List staff-visible maintenance templates, schedules and scheduler status
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000 } }
+      responses:
+        '200': { description: 'Paged templates and schedules, current page, has_next, and scheduler run status' }
+        '401': { description: Verified session required }
+        '403': { description: Staff role required }
+  /api/maintenance/templates:
+    post:
+      summary: Create a maintenance template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MaintenanceTemplateFields' }
+      responses:
+        '201': { description: Created template with identifier and version }
+        '400': { description: Invalid template }
+        '413': { description: JSON exceeds 174976 bytes }
+  /api/maintenance/templates/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    get:
+      summary: Read a maintenance template
+      responses:
+        '200': { description: Template fields with identifier and version }
+        '404': { description: Template missing }
+    put:
+      summary: Edit or archive a template without changing existing occurrences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/MaintenanceTemplateFields' }
+                - { type: object, required: [version], properties: { version: { type: integer, minimum: 1 } } }
+      responses:
+        '200': { description: Updated template }
+        '400': { description: Invalid fields or a template with non-archived schedules }
+        '409': { description: Stale version }
+  /api/maintenance/schedules:
+    post:
+      summary: Create a maintenance schedule with a fixed recurrence anchor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/MaintenanceScheduleSettings' }
+                - type: object
+                  required: [template_id, start_date, frequency]
+                  properties:
+                    template_id: { type: integer, format: int64, minimum: 1 }
+                    start_date: { type: string, format: date }
+                    frequency: { type: string, enum: [daily, weekly, monthly, quarterly, annual, custom] }
+                    interval_unit: { type: string, nullable: true, enum: [days, weeks, months, null] }
+                    interval_count: { type: integer, nullable: true, minimum: 1, maximum: 366 }
+      responses:
+        '201': { description: Created schedule with PM reference and next date }
+        '400': { description: Invalid recurrence, dates, assignments or template state }
+  /api/maintenance/schedules/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    get:
+      summary: Read the schedule, related records, history and generated Tasks
+      parameters:
+        - { name: before, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Schedule details and an optional continuation for older occurrences }
+        '404': { description: Schedule missing }
+    put:
+      summary: Edit future settings, pause, resume or archive a schedule
+      description: Resuming retains the original cursor and generates missed dates. Archived schedules are terminal.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/MaintenanceScheduleSettings' }
+                - { type: object, required: [version], properties: { version: { type: integer, minimum: 1 } } }
+      responses:
+        '200': { description: Updated schedule }
+        '409': { description: Stale version }
+  /api/maintenance/schedules/{id}/links:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    put:
+      summary: Link or unlink a Finding, Risk, Project or Change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, kind, target_id, linked]
+              properties:
+                version: { type: integer, minimum: 1 }
+                kind: { type: string, enum: [finding, risk, project, change] }
+                target_id: { type: integer, format: int64, minimum: 1 }
+                linked: { type: boolean }
+      responses:
+        '200': { description: Updated schedule }
+        '404': { description: Schedule or related record missing }
+        '409': { description: Stale version }
+  /api/maintenance/tasks/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    put:
+      summary: Save checklist completion and notes on an active maintenance Task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, completed_items, completion_notes]
+              properties:
+                version: { type: integer, minimum: 1 }
+                completed_items: { type: array, maxItems: 24, uniqueItems: true, items: { type: integer, minimum: 1 } }
+                completion_notes: { type: string, maxLength: 8000 }
+      responses:
+        '200': { description: Updated Task with maintenance details }
+        '400': { description: Invalid checklist or inactive Task }
+        '409': { description: Stale Task version }
+  /api/maintenance/tasks/{id}/disposition:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    post:
+      summary: Skip, reschedule, or reopen a maintenance Task with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, action, reason]
+              properties:
+                version: { type: integer, minimum: 1 }
+                action: { type: string, enum: [skip, reschedule, reopen] }
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+                date: { type: string, format: date, nullable: true, description: Required for rescheduling }
+      responses:
+        '200': { description: Updated Task }
+        '400': { description: Invalid action, state, date or reason }
+        '409': { description: Stale Task version }
+  /api/maintenance/tasks/{id}/evidence:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+    post:
+      summary: Attach evidence to an active maintenance Task
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: Updated Task with evidence }
+        '409': { description: Stale Task version }
+        '413': { description: Evidence exceeds 25 MiB }
+  /api/maintenance/tasks/{id}/evidence/{attachment}:
+    parameters:
+      - { $ref: '#/components/parameters/ServiceId' }
+      - { name: attachment, in: path, required: true, schema: { type: integer, format: int64 } }
+    get:
+      summary: Download evidence scoped to this maintenance Task
+      responses:
+        '200':
+          description: Staff-only forced download
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { description: File is missing or belongs to another Task }
   /api/dashboard:
     get:
       summary: Read department workload, deadlines, activity and current accomplishments
       parameters:
-        - { name: section, in: query, schema: { type: string, enum: [overdue, upcoming, activity, accomplishments, risk_reviews] } }
+        - { name: section, in: query, schema: { type: string, enum: [overdue, upcoming, activity, accomplishments, risk_reviews, maintenance_upcoming, maintenance_overdue, maintenance_completed] } }
         - { $ref: '#/components/parameters/OverviewCursor' }
       responses:
         '200': { $ref: '#/components/responses/OperationsSnapshot' }
@@ -805,7 +985,7 @@ paths:
       summary: Read the authenticated staff member's assigned work and recorded contributions
       description: Personal scope comes from the verified session. Milestones are context for directly assigned projects.
       parameters:
-        - { name: section, in: query, schema: { type: string, enum: [overdue, due_today, upcoming, milestones, contributions, risk_reviews] } }
+        - { name: section, in: query, schema: { type: string, enum: [overdue, due_today, upcoming, milestones, contributions, risk_reviews, maintenance_upcoming, maintenance_overdue] } }
         - { $ref: '#/components/parameters/OverviewCursor' }
       responses:
         '200': { $ref: '#/components/responses/OperationsSnapshot' }
@@ -827,7 +1007,7 @@ paths:
           required: true
           description: Exclusive Asia/Manila date
           schema: { type: string, format: date }
-        - { name: record_type, in: query, schema: { type: string, enum: [task, subtask, project, milestone, change, finding, risk] } }
+        - { name: record_type, in: query, description: The maintenance schedule filter includes generated maintenance Tasks., schema: { type: string, enum: [task, subtask, project, milestone, change, finding, risk, maintenance_schedule, maintenance_task] } }
         - name: assignee
           in: query
           description: Positive staff ID or unassigned. Milestones use the owning project's assignments.
@@ -959,6 +1139,7 @@ paths:
         '404': { description: No such task }
     put:
       summary: Edit a task or change its status with the current version
+      description: A generated maintenance Task requires saved mandatory checks and completion notes before Done. Use the maintenance disposition endpoint to skip, reopen or reschedule it.
       requestBody:
         required: true
         content:
@@ -1300,6 +1481,40 @@ components:
             review_notes: { type: string, maxLength: 8000 }
             treatment_outcome: { type: string, maxLength: 8000 }
             reason: { type: string, maxLength: 8000 }
+    MaintenanceTemplateFields:
+      type: object
+      required: [title, description, category, procedure_reference, priority, assignee_ids, archived, checklist]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, maxLength: 8000 }
+        category: { type: string, minLength: 1, maxLength: 80 }
+        procedure_reference: { type: string, maxLength: 240 }
+        priority: { $ref: '#/components/schemas/TaskPriority' }
+        archived: { type: boolean }
+        assignee_ids: { type: array, maxItems: 2, uniqueItems: true, items: { type: integer, format: int64, minimum: 1 } }
+        checklist:
+          type: array
+          maxItems: 24
+          items:
+            type: object
+            required: [label, required]
+            properties:
+              label: { type: string, minLength: 1, maxLength: 240 }
+              required: { type: boolean }
+    MaintenanceScheduleSettings:
+      type: object
+      required: [lead_days, status]
+      properties:
+        end_date: { type: string, format: date, nullable: true }
+        assignee_ids:
+          type: array
+          nullable: true
+          maxItems: 2
+          uniqueItems: true
+          description: Null inherits template assignment. An empty array leaves occurrences unassigned.
+          items: { type: integer, format: int64, minimum: 1 }
+        lead_days: { type: integer, minimum: 0, maximum: 90 }
+        status: { type: string, enum: [active, paused, archived] }
     ServiceCommonFields:
       type: object
       required: [title, description]
@@ -1408,7 +1623,7 @@ components:
       required: [key, record_type, id, title, reference, status, priority, deadline, blocked, overdue, project_id, project_title, progress, actor, action, occurred_at, scheduled_at]
       properties:
         key: { type: string, description: Stable row key within the section }
-        record_type: { type: string, enum: [ticket, task, subtask, project, milestone, problem, change, finding, risk] }
+        record_type: { type: string, enum: [ticket, task, subtask, project, milestone, problem, change, finding, risk, maintenance_task, maintenance_schedule] }
         id: { type: integer, format: int64 }
         title: { type: string }
         reference: { type: string, nullable: true }
@@ -1435,8 +1650,8 @@ components:
       required: [id, record_type, kind, date, source_id, title, status, overdue, project_id, project_title, milestone_id, milestone_title, starts_at, ends_at]
       properties:
         id: { type: string, example: 'project_start:42', description: Stable entry ID using the kind and source ID, plus the Manila date for Change windows }
-        record_type: { type: string, enum: [task, subtask, project, milestone, change, finding, risk] }
-        kind: { type: string, enum: [task_deadline, subtask_deadline, project_start, project_deadline, milestone_deadline, change_window, remediation_deadline, treatment_deadline, risk_review] }
+        record_type: { type: string, enum: [task, subtask, project, milestone, change, finding, risk, maintenance_task, maintenance_schedule] }
+        kind: { type: string, enum: [task_deadline, subtask_deadline, project_start, project_deadline, milestone_deadline, change_window, remediation_deadline, treatment_deadline, risk_review, maintenance_occurrence, maintenance_schedule] }
         date: { type: string, format: date, description: Asia/Manila date, one entry per intersecting date for a Change window }
         source_id: { type: integer, format: int64 }
         title: { type: string }
@@ -1643,6 +1858,10 @@ components:
           required: [description, allowed_statuses, transition_reasons, parent, children, prerequisites, activity]
           properties:
             description: { type: string }
+            maintenance:
+              type: object
+              nullable: true
+              description: A generated occurrence's schedule reference, original date, checklist, completion notes, evidence and execution history.
             allowed_statuses:
               type: array
               items: { $ref: '#/components/schemas/TaskStatus' }

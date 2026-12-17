@@ -92,7 +92,7 @@ pub(crate) fn routes() -> Router<Arc<Auth>> {
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-enum Status {
+pub(crate) enum Status {
     Open,
     InProgress,
     OnHold,
@@ -101,7 +101,7 @@ enum Status {
 }
 
 impl Status {
-    fn is_active(self) -> bool {
+    pub(crate) fn is_active(self) -> bool {
         matches!(self, Self::Open | Self::InProgress | Self::OnHold)
     }
 
@@ -375,7 +375,7 @@ async fn list(
     Ok(Json(decode(value)?))
 }
 
-async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
+pub(crate) async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
     let row: String = sqlx::query_scalar(
         "SELECT (to_jsonb(t) || (to_jsonb(r) - 'id' - 'parent_status' - 'active_children') || jsonb_build_object(
             'relationship_state', to_jsonb(r) || jsonb_build_object(
@@ -396,7 +396,7 @@ async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
             FROM task_activity h JOIN auth_users u ON u.id = h.actor_id WHERE h.task_id = t.id
         ), '[]'::jsonb)))::text FROM task_display t JOIN task_relationship_state r USING (id)
             JOIN task_project_membership m USING (id) WHERE t.id = $1",
-    ).bind(id).fetch_optional(conn).await?.ok_or(Error::Missing)?;
+    ).bind(id).fetch_optional(&mut *conn).await?.ok_or(Error::Missing)?;
     let mut task = decode(row)?;
     let status: Status =
         serde_json::from_value(task["status"].clone()).map_err(|_| Error::Internal)?;
@@ -408,8 +408,25 @@ async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
     .map_err(|_| Error::Internal)?;
     let mut allowed = Vec::new();
     let mut reasons = serde_json::Map::new();
+    let maintenance = crate::maintenance::execution::detail(conn, id).await?;
     for &next in status.allowed() {
-        if let Some(reason) = state.restriction(status, next) {
+        if maintenance.is_some()
+            && (next == Status::Cancelled || (status == Status::Done && next == Status::Open))
+        {
+            reasons.insert(
+                next.as_str().into(),
+                json!("Use the maintenance actions for this task."),
+            );
+        } else if maintenance.is_some()
+            && status != Status::Done
+            && next == Status::Done
+            && !crate::maintenance::execution::completion_ready(conn, id).await?
+        {
+            reasons.insert(
+                next.as_str().into(),
+                json!("Complete required checklist items and enter completion notes."),
+            );
+        } else if let Some(reason) = state.restriction(status, next) {
             reasons.insert(next.as_str().into(), json!(reason.message()));
         } else {
             allowed.push(next);
@@ -417,6 +434,7 @@ async fn read_detail(conn: &mut PgConnection, id: i64) -> Result<Json<Value>> {
     }
     task["allowed_statuses"] = json!(allowed);
     task["transition_reasons"] = Value::Object(reasons);
+    task["maintenance"] = json!(maintenance);
     Ok(Json(task))
 }
 
@@ -428,7 +446,7 @@ async fn detail(
     read_detail(&mut *auth.pool.acquire().await?, id).await
 }
 
-async fn assign(conn: &mut PgConnection, id: i64, assignees: &[i64]) -> Result<()> {
+pub(crate) async fn assign(conn: &mut PgConnection, id: i64, assignees: &[i64]) -> Result<()> {
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM auth_users WHERE id = ANY($1) AND role IN ('admin', 'operator')",
     )
@@ -453,7 +471,7 @@ async fn assign(conn: &mut PgConnection, id: i64, assignees: &[i64]) -> Result<(
     Ok(())
 }
 
-async fn record(
+pub(crate) async fn record(
     conn: &mut PgConnection,
     id: i64,
     actor: i64,
@@ -496,13 +514,17 @@ pub(crate) async fn write_transaction<'a>(
     Ok(tx)
 }
 
-struct LockedTask {
-    status: Status,
+pub(crate) struct LockedTask {
+    pub(crate) status: Status,
     parent_id: Option<i64>,
     membership: Membership,
 }
 
-async fn lock_task(conn: &mut PgConnection, id: i64, version: i32) -> Result<LockedTask> {
+pub(crate) async fn lock_task(
+    conn: &mut PgConnection,
+    id: i64,
+    version: i32,
+) -> Result<LockedTask> {
     let (current, status, parent_id, project_id, milestone_id): (i32, String, Option<i64>, Option<i64>, Option<i64>) =
         sqlx::query_as("SELECT version, status, parent_id, project_id, milestone_id FROM tasks WHERE id=$1 FOR UPDATE")
             .bind(id)
@@ -523,7 +545,7 @@ async fn lock_task(conn: &mut PgConnection, id: i64, version: i32) -> Result<Loc
     })
 }
 
-async fn touch_task(conn: &mut PgConnection, id: i64) -> Result<()> {
+pub(crate) async fn touch_task(conn: &mut PgConnection, id: i64) -> Result<()> {
     sqlx::query("UPDATE tasks SET version=version+1, updated_at=clock_timestamp() WHERE id=$1")
         .bind(id)
         .execute(conn)
@@ -550,6 +572,7 @@ async fn create(
         (None, None) => None,
         (Some(id), Some(version)) if id > 0 && version > 0 => {
             let parent = lock_task(&mut tx, id, version).await?;
+            crate::maintenance::execution::exclude_relationship(&mut tx, id).await?;
             if parent.parent_id.is_some() || !parent.status.is_active() {
                 return Err(Error::Invalid(
                     "Add subtasks only to an active top-level task.",
@@ -630,6 +653,15 @@ async fn update(
     }
     let mut tx = write_transaction(&auth, &staff).await?;
     let previous = lock_task(&mut tx, id, input.version).await?.status;
+    let maintenance = crate::maintenance::execution::is_maintenance(&mut tx, id).await?;
+    if maintenance
+        && (input.status == Status::Cancelled
+            || (previous == Status::Done && input.status == Status::Open))
+    {
+        return Err(Error::Invalid(
+            "Use the maintenance actions to skip or reopen this occurrence.",
+        ));
+    }
     if !previous.allowed().contains(&input.status) {
         return Err(Error::Invalid(
             "This task status transition is unavailable.",
@@ -643,6 +675,35 @@ async fn update(
         return Err(relationships::transition_error(&mut tx, id, reason).await?);
     }
     let fields = input.fields;
+    if maintenance {
+        let unchanged = sqlx::query_scalar::<_, bool>(
+            "SELECT title=$2 AND description=$3 AND priority=$4
+            AND deadline IS NOT DISTINCT FROM $5::text::date
+            AND ARRAY(SELECT user_id FROM task_assignments WHERE task_id=$1 ORDER BY user_id)
+                = ARRAY(SELECT unnest($6::bigint[]) ORDER BY 1) FROM tasks WHERE id=$1",
+        )
+        .bind(id)
+        .bind(&fields.title)
+        .bind(&fields.description)
+        .bind(fields.priority.as_str())
+        .bind(&fields.deadline)
+        .bind(&fields.assignee_ids)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !unchanged {
+            return Err(Error::Invalid(
+                "Generated task details and assignments are snapshots. Reschedule through maintenance actions.",
+            ));
+        }
+        if input.status == Status::Done
+            && previous != Status::Done
+            && !crate::maintenance::execution::completion_ready(&mut tx, id).await?
+        {
+            return Err(Error::Invalid(
+                "Complete required checklist items and enter completion notes before marking this task Done.",
+            ));
+        }
+    }
     sqlx::query(
         "UPDATE tasks SET title=$2, description=$3, priority=$4, deadline=$5::text::date,
          status=$6, cancellation_reason=$7, version=version+1, updated_at=clock_timestamp(),
@@ -660,7 +721,13 @@ async fn update(
     .bind(staff.id)
     .execute(&mut *tx)
     .await?;
-    assign(&mut tx, id, &fields.assignee_ids).await?;
+    if maintenance {
+        if previous != Status::Done && input.status == Status::Done {
+            crate::maintenance::execution::record_completion(&mut tx, id, staff.id).await?;
+        }
+    } else {
+        assign(&mut tx, id, &fields.assignee_ids).await?;
+    }
     record(
         &mut tx,
         id,
@@ -689,6 +756,7 @@ async fn update_membership(
 ) -> Result<Json<Value>> {
     let mut tx = write_transaction(&auth, &staff).await?;
     let task = lock_task(&mut tx, id, input.version).await?;
+    crate::maintenance::execution::exclude_relationship(&mut tx, id).await?;
     if task.parent_id.is_some() || !task.status.is_active() {
         return Err(Error::Invalid(
             "Only active top-level tasks can change project membership.",

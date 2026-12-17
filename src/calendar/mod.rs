@@ -27,6 +27,8 @@ enum RecordType {
     Change,
     Finding,
     Risk,
+    MaintenanceTask,
+    MaintenanceSchedule,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -50,6 +52,8 @@ impl RecordType {
             Self::Change => "change",
             Self::Finding => "finding",
             Self::Risk => "risk",
+            Self::MaintenanceTask => "maintenance_task",
+            Self::MaintenanceSchedule => "maintenance_schedule",
         }
     }
 }
@@ -78,6 +82,8 @@ enum Kind {
     RemediationDeadline,
     TreatmentDeadline,
     RiskReview,
+    MaintenanceOccurrence,
+    MaintenanceSchedule,
 }
 
 impl Kind {
@@ -92,6 +98,8 @@ impl Kind {
             Self::RemediationDeadline => "remediation_deadline",
             Self::TreatmentDeadline => "treatment_deadline",
             Self::RiskReview => "risk_review",
+            Self::MaintenanceOccurrence => "maintenance_occurrence",
+            Self::MaintenanceSchedule => "maintenance_schedule",
         }
     }
 }

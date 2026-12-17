@@ -31,6 +31,9 @@ enum Section {
     Contributions,
     Milestones,
     RiskReviews,
+    MaintenanceUpcoming,
+    MaintenanceOverdue,
+    MaintenanceCompleted,
 }
 
 impl Section {
@@ -44,14 +47,21 @@ impl Section {
             Self::Contributions => "contributions",
             Self::Milestones => "milestones",
             Self::RiskReviews => "risk_reviews",
+            Self::MaintenanceUpcoming => "maintenance_upcoming",
+            Self::MaintenanceOverdue => "maintenance_overdue",
+            Self::MaintenanceCompleted => "maintenance_completed",
         }
     }
 
     fn available(self, personal: bool) -> bool {
         match self {
-            Self::Overdue | Self::Upcoming | Self::RiskReviews => true,
+            Self::Overdue
+            | Self::Upcoming
+            | Self::RiskReviews
+            | Self::MaintenanceUpcoming
+            | Self::MaintenanceOverdue => true,
             Self::DueToday | Self::Contributions | Self::Milestones => personal,
-            Self::Activity | Self::Accomplishments => !personal,
+            Self::Activity | Self::Accomplishments | Self::MaintenanceCompleted => !personal,
         }
     }
 }
@@ -75,6 +85,8 @@ enum RecordType {
     Change,
     Finding,
     Risk,
+    MaintenanceTask,
+    MaintenanceSchedule,
 }
 
 impl RecordType {
@@ -89,6 +101,8 @@ impl RecordType {
             Self::Change => "change",
             Self::Finding => "finding",
             Self::Risk => "risk",
+            Self::MaintenanceTask => "maintenance_task",
+            Self::MaintenanceSchedule => "maintenance_schedule",
         }
     }
 }
@@ -230,6 +244,9 @@ async fn snapshot(
             Section::Contributions,
             Section::Milestones,
             Section::RiskReviews,
+            Section::MaintenanceUpcoming,
+            Section::MaintenanceOverdue,
+            Section::MaintenanceCompleted,
         ]
         .into_iter()
         .find(|kind| kind.key() == name)

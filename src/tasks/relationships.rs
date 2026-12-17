@@ -134,6 +134,7 @@ pub(super) async fn update_prerequisites(
     }
     let mut tx = write_transaction(&auth, &staff).await?;
     let task = lock_task(&mut tx, id, input.version).await?;
+    crate::maintenance::execution::exclude_relationship(&mut tx, id).await?;
     if !task.status.is_active() {
         return Err(Error::Invalid(
             "Only active tasks can change prerequisites.",
@@ -155,7 +156,8 @@ pub(super) async fn update_prerequisites(
             return Err(Error::Invalid("Add prerequisites while the task is Open."));
         }
         let existing: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM tasks WHERE id=ANY($1) AND status<>'cancelled'",
+            "SELECT count(*) FROM tasks WHERE id=ANY($1) AND status<>'cancelled'
+             AND NOT EXISTS (SELECT 1 FROM maintenance_occurrences o WHERE o.task_id=tasks.id)",
         )
         .bind(&added)
         .fetch_one(&mut *tx)

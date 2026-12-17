@@ -10,6 +10,7 @@ WITH bounds AS (
            t.parent_id, t.project_id, t.milestone_id
     FROM tasks t CROSS JOIN bounds b
     WHERE t.deadline >= b.from_date AND t.deadline < b.to_date
+      AND NOT EXISTS (SELECT 1 FROM maintenance_occurrences o WHERE o.task_id=t.id)
 
     UNION ALL
 
@@ -60,9 +61,23 @@ WITH bounds AS (
     FROM risks r CROSS JOIN bounds b
     CROSS JOIN LATERAL (VALUES (r.deadline,'treatment_deadline'),(r.review_date,'risk_review')) d(day,kind)
     WHERE d.day >= b.from_date AND d.day < b.to_date
+
+    UNION ALL
+
+    SELECT t.id,t.title,t.status,t.deadline,'maintenance_task','maintenance_occurrence',
+           task_is_overdue(t.status,t.deadline,b.as_of),NULL,NULL,NULL
+    FROM maintenance_occurrences o JOIN tasks t ON t.id=o.task_id CROSS JOIN bounds b
+    WHERE t.deadline>=b.from_date AND t.deadline<b.to_date
+
+    UNION ALL
+
+    SELECT s.id,s.title,'planned',f.scheduled_date,'maintenance_schedule','maintenance_schedule',
+           false,NULL,NULL,NULL
+    FROM bounds b CROSS JOIN LATERAL maintenance_future(b.from_date,b.to_date) f
+    JOIN maintenance_schedule_display s ON s.id=f.schedule_id
 ), page AS (
     SELECT e.* FROM entries e
-    WHERE ($3::text IS NULL OR e.record_type = $3)
+    WHERE ($3::text IS NULL OR e.record_type = $3 OR ($3='maintenance_schedule' AND e.record_type='maintenance_task'))
       AND CASE $4::text
           WHEN 'active_or_completed' THEN e.status <> 'cancelled'
           WHEN 'active' THEN e.status NOT IN ('done', 'completed', 'cancelled', 'failed', 'rolled_back', 'resolved', 'closed')
@@ -72,7 +87,7 @@ WITH bounds AS (
       END
       AND CASE
           WHEN $5::bigint IS NULL THEN true
-          WHEN e.record_type IN ('task', 'subtask') THEN
+          WHEN e.record_type IN ('task', 'subtask','maintenance_task') THEN
               EXISTS (SELECT 1 FROM task_assignments a
                       WHERE a.task_id = e.source_id AND ($5 = 0 OR a.user_id = $5)) <> ($5 = 0)
           WHEN e.record_type='change' THEN
@@ -82,6 +97,9 @@ WITH bounds AS (
               EXISTS (SELECT 1 FROM service_assignments a
                       WHERE (CASE WHEN e.record_type='finding' THEN a.finding_id ELSE a.risk_id END)=e.source_id
                       AND ($5=0 OR a.user_id=$5)) <> ($5=0)
+          WHEN e.record_type='maintenance_schedule' THEN
+              EXISTS (SELECT 1 FROM maintenance_schedule_display s
+                      WHERE s.id=e.source_id AND (CASE WHEN $5=0 THEN cardinality(s.assignee_ids)=0 ELSE $5=ANY(s.assignee_ids) END))
           ELSE
               EXISTS (SELECT 1 FROM project_assignments a
                       WHERE a.project_id = e.project_id AND ($5 = 0 OR a.user_id = $5)) <> ($5 = 0)
@@ -95,7 +113,7 @@ SELECT jsonb_build_object(
     'today', (statement_timestamp() AT TIME ZONE 'Asia/Manila')::date,
     'items', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
-            'id', e.kind || ':' || e.source_id || CASE WHEN e.record_type='change' THEN ':'||e.date ELSE '' END,
+            'id', e.kind || ':' || e.source_id || CASE WHEN e.record_type IN ('change','maintenance_schedule') THEN ':'||e.date ELSE '' END,
             'record_type', e.record_type, 'kind', e.kind, 'date', e.date,
             'source_id', e.source_id, 'title', e.title, 'status', e.status, 'overdue', e.overdue,
             'project_id', p.id, 'project_title', p.title,

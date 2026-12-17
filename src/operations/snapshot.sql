@@ -7,9 +7,10 @@ WITH clock AS (
 ), sections AS (
     SELECT name FROM unnest(CASE WHEN $1::bigint IS NULL THEN
         ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','overdue','upcoming','activity','accomplishments','problems','scheduled_changes','reviews',
-              'findings','risks','elevated_risks','remediation_overdue','risk_reviews']
+              'findings','risks','elevated_risks','remediation_overdue','risk_reviews',
+              'maintenance_upcoming','maintenance_overdue','maintenance_completed']
     ELSE ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','milestones','overdue','due_today','upcoming','contributions','problems','changes','reviews',
-              'findings','risks','risk_reviews'] END) AS names(name)
+              'findings','risks','risk_reviews','maintenance_upcoming','maintenance_overdue'] END) AS names(name)
     WHERE $2::text IS NULL OR name=$2
 ), tickets_in_scope AS (
     SELECT t.id, t.title, 'IT-' || lpad(t.id::text, greatest(6, length(t.id::text)), '0') AS reference,
@@ -158,6 +159,25 @@ WITH clock AS (
     ) bucket(section)
     CROSS JOIN LATERAL (SELECT CASE WHEN bucket.section='risk_reviews' THEN g.review_date ELSE g.deadline END AS day) d
     JOIN sections s ON s.name=bucket.section
+    UNION ALL
+    SELECT bucket.section,'maintenance_task',t.id,t.title,s.reference,t.status,t.priority,t.deadline,false,
+           bucket.section='maintenance_overdue',NULL,0,(t.deadline-date '2000-01-01')::bigint,
+           t.id,CASE WHEN t.status='done' THEN t.completed_by END,NULL,t.completed_at
+    FROM maintenance_occurrences o JOIN tasks t ON t.id=o.task_id
+    JOIN maintenance_schedule_display s ON s.id=o.schedule_id CROSS JOIN bounds b
+    CROSS JOIN LATERAL (SELECT CASE
+        WHEN t.status='done' AND t.completed_at BETWEEN b.recent_from AND b.as_of THEN 'maintenance_completed'
+        WHEN t.status IN ('open','in_progress','on_hold') AND t.deadline<b.today THEN 'maintenance_overdue'
+        WHEN t.status IN ('open','in_progress','on_hold') AND t.deadline BETWEEN b.today AND b.today+6 THEN 'maintenance_upcoming'
+        END AS section) bucket
+    JOIN sections sec ON sec.name=bucket.section
+    WHERE $1::bigint IS NULL OR EXISTS (SELECT 1 FROM task_assignments a WHERE a.task_id=t.id AND a.user_id=$1)
+    UNION ALL
+    SELECT 'maintenance_upcoming','maintenance_schedule',s.id,s.title,s.reference,'planned',NULL,f.scheduled_date,false,false,NULL,0,
+           (f.scheduled_date-date '2000-01-01')::bigint,s.id,NULL,NULL,NULL
+    FROM sections sec CROSS JOIN bounds b
+    CROSS JOIN LATERAL maintenance_future(b.today,b.today+7) f JOIN maintenance_schedule_display s ON s.id=f.schedule_id
+    WHERE sec.name='maintenance_upcoming' AND ($1::bigint IS NULL OR $1=ANY(s.assignee_ids))
 ), totals AS (
     SELECT section,count(*) AS total FROM entries GROUP BY section
 ), ranked AS (
@@ -166,7 +186,9 @@ WITH clock AS (
     FROM entries e WHERE $3::bigint IS NULL OR (e.sort_key,e.record_type COLLATE "C",e.row_id)>($3::bigint,$4::text,$5::bigint)
 ), pages AS (
     SELECT r.section,jsonb_agg(jsonb_build_object(
-        'key',r.record_type || ':' || r.row_id,'record_type',r.record_type,'id',r.id,'title',r.title,'reference',r.reference,
+        'key',r.record_type || ':' || r.row_id ||
+            CASE WHEN r.record_type='maintenance_schedule' THEN ':'||r.deadline ELSE '' END,
+        'record_type',r.record_type,'id',r.id,'title',r.title,'reference',r.reference,
         'status',r.status,'priority',r.priority,'deadline',r.deadline,'blocked',r.blocked,'overdue',r.overdue,
         'project_id',r.project_id,'project_title',p.title,'actor',u.username,'action',r.action,'occurred_at',r.occurred_at,
         'sort_key',r.sort_key,'row_id',r.row_id,'progress',progress.data,'scheduled_at',w.planned_start

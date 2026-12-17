@@ -42,6 +42,10 @@ const descriptions: Partial<Record<SectionName, string>> = {
   contributions:
     "Work updates, resolutions and completions you recorded over the last seven Manila dates, including actions before reopening.",
   milestones: "Active milestones in projects assigned to you.",
+  maintenance_upcoming:
+    "Due today through the next six Manila dates, including tasks awaiting generation.",
+  maintenance_completed:
+    "Maintenance tasks completed in the last seven Manila dates.",
 };
 const labels: Record<SectionName, string> = {
   tickets: "Active tickets",
@@ -66,6 +70,9 @@ const labels: Record<SectionName, string> = {
   elevated_risks: "High and critical risks",
   remediation_overdue: "Overdue finding remediation",
   risk_reviews: "Risk reviews",
+  maintenance_upcoming: "Upcoming maintenance",
+  maintenance_overdue: "Overdue maintenance",
+  maintenance_completed: "Completed maintenance",
 };
 const typeLabels: Partial<Record<RecordType, string>> = {
   ticket: "Tickets",
@@ -106,6 +113,8 @@ const queueOrder = computed<SectionName[]>(() =>
         "findings",
         "risks",
         "risk_reviews",
+        "maintenance_overdue",
+        "maintenance_upcoming",
         "contributions",
       ]
     : [
@@ -119,6 +128,9 @@ const queueOrder = computed<SectionName[]>(() =>
         "scheduled_changes",
         "reviews",
         "risk_reviews",
+        "maintenance_overdue",
+        "maintenance_upcoming",
+        "maintenance_completed",
         "activity",
         "accomplishments",
       ],

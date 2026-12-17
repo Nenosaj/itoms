@@ -1,6 +1,7 @@
 mod auth;
 mod calendar;
 mod health;
+mod maintenance;
 mod operations;
 mod projects;
 mod service;
@@ -75,5 +76,6 @@ async fn main() -> io::Result<()> {
         io::Error::other("Check ITOMS_AUTH_ORIGIN and the 32-byte hex ITOMS_AUTH_KEY")
     })?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:38180").await?;
+    tokio::spawn(maintenance::run(pool.clone()));
     axum::serve(listener, health::router(pool).merge(authentication)).await
 }
