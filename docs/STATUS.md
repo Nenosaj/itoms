@@ -1,5 +1,29 @@
 # Project status
 
+## Infrastructure Governance V1 — Findings and Risks
+
+Implemented against accepted Service Management baseline `c18e8c2ccc1a2f58509528c1391dccd0ee12c42e`. Findings and Risks have staff-only lists and details, stable references, assignments, linked records, evidence, versioned edits and transactional history. Finding resolution preserves prior remediation results when reopened. PostgreSQL computes risk scores and classifications, keeps partial residual assessments unscored, and retains assessment and review history.
+
+Dashboard shows unresolved Findings, active Risks, High and Critical current exposure, overdue Finding remediation and upcoming reviews. My Workspace uses personal assignments and includes overdue review obligations. Calendar shows all-day Asia/Manila remediation, treatment and review dates. Related records keep independent assignments and lifecycles.
+
+Verification passed **47 tests, 0 failed** across 41 Rust/PostgreSQL tests, five frontend unit tests and one mocked Chrome regression of the shared Service Management view. Rust and frontend formatting, strict Clippy, lint, type checking, both builds, OpenAPI validation and `git diff --check` passed. Migration `0009` preserved prior records and relationships in a populated disposable database. Existing environments were preserved. Live Chrome verification and migration rehearsal for an existing review database are pending independent acceptance.
+
+### Independent acceptance, 2026-12-17
+
+**Passed independent acceptance and ready for manual review.** Rejected Governance saves moved keyboard focus to the page body. The form now focuses the error, preserves draft inputs, and returns focus to the record heading after a reload. The correction passed mocked and authenticated Chrome checks.
+
+The complete suite passed **72 cases, 0 failed, 0 skipped** across 43 Rust/PostgreSQL, five frontend unit, 14 mocked Chrome UI and ten live Chrome/HTTP cases. Formatting, strict Clippy, lint, type checking, both builds, OpenAPI validation and `git diff --check` passed. Coverage includes all 25 initial and residual rating pairs, classification cutoffs, initial assessment locking, append-only assessment history, partial residual ratings, concurrent writes, audit rollback, maximum escaped multilingual requests, and Manila midnight across Calendar and operational queues.
+
+Two synthetic staff sessions exercised Finding remediation and reopening, Risk assessment, treatment, residual reassessment, review, documented acceptance and closure, reciprocal links, scoped evidence access and stale-edit recovery. Verified distinct Dashboard counts, assignment scope in My Workspace and the three Governance Calendar entry kinds. Both edit forms fit at 375, 768 and 1440 CSS pixels in Chrome, using light and dark themes.
+
+A private persistent development backup restored to a temporary database on the existing isolated PostgreSQL instance. All 25 existing relation fingerprints matched after restoration, rehearsal and application of `0009` to persistent development. SQLx checksums, validated relationship constraints and runtime grants passed on both databases. The [existing review app on port 5176](http://127.0.0.1:5176/) returned HTTP 200 for health and readiness and remained available with synthetic data.
+
+### Formal development acceptance and phase completion, 2026-12-17
+
+**Infrastructure Governance V1 is formally accepted for development, and the Infrastructure Governance phase is complete.** Findings and Risks passed independent verification and manual usability review. The publication checkpoint uses baseline `c18e8c2ccc1a2f58509528c1391dccd0ee12c42e` and reuses **72 passed, 0 failed, 0 skipped**. The keyboard focus defect was corrected, all 25 risk rating combinations were verified, and migration `0009` succeeded after verified backup restoration and rehearsal. All 25 existing relation fingerprints matched.
+
+Browser verification covered Chrome. Production deployment and the next development package require separate approval.
+
 ## Service Management V1 — Problem and Change Management, 2026-12-16
 
 Implemented against published Daily Operations baseline `d27793290d0f3cfcfe7e1185a971c0a84b05bfbd`. Problem and Change lists and details support search, assignments, links, evidence, lifecycle and actor-attributed history. Change policy enforces independent prospective or retrospective review, and material revisions invalidate prior approval as applicable. Tickets, Tasks and Projects display reverse links. Dashboard and My Workspace show Service Management work and review queues. Calendar displays scheduled Change windows on the intersecting Manila dates.

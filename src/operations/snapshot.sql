@@ -6,8 +6,10 @@ WITH clock AS (
     FROM clock
 ), sections AS (
     SELECT name FROM unnest(CASE WHEN $1::bigint IS NULL THEN
-        ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','overdue','upcoming','activity','accomplishments','problems','scheduled_changes','reviews']
-    ELSE ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','milestones','overdue','due_today','upcoming','contributions','problems','changes','reviews'] END) AS names(name)
+        ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','overdue','upcoming','activity','accomplishments','problems','scheduled_changes','reviews',
+              'findings','risks','elevated_risks','remediation_overdue','risk_reviews']
+    ELSE ARRAY['tickets','tasks','subtasks','blocked_tasks','blocked_subtasks','projects','milestones','overdue','due_today','upcoming','contributions','problems','changes','reviews',
+              'findings','risks','risk_reviews'] END) AS names(name)
     WHERE $2::text IS NULL OR name=$2
 ), tickets_in_scope AS (
     SELECT t.id, t.title, 'IT-' || lpad(t.id::text, greatest(6, length(t.id::text)), '0') AS reference,
@@ -67,6 +69,14 @@ WITH clock AS (
     WHERE a.occurred_at BETWEEN b.recent_from AND b.as_of AND (
         ($1::bigint IS NULL AND ($2::text IS NULL OR $2='activity') AND a.event<>'task_membership_changed') OR
         ($1=a.actor_id AND ($2::text IS NULL OR $2='contributions') AND a.event='completed'))
+    UNION ALL
+    SELECT c.kind,c.id,c.title,c.status,NULL,a.id,a.actor_id,a.event,a.occurred_at
+    FROM service_activity a JOIN service_catalog c
+      ON (c.kind='finding' AND c.id=a.finding_id) OR (c.kind='risk' AND c.id=a.risk_id)
+    CROSS JOIN bounds b
+    WHERE a.occurred_at BETWEEN b.recent_from AND b.as_of AND (
+        ($1::bigint IS NULL AND ($2::text IS NULL OR $2='activity') AND a.event NOT IN ('linked','unlinked')) OR
+        ($1=a.actor_id AND ($2::text IS NULL OR $2='contributions') AND a.event IN ('resolved','assessed','reassessed','closed')))
 ), outcomes AS (
     SELECT 'ticket' AS record_type,t.id,t.title,t.status,NULL::bigint AS project_id,t.id AS row_id,a.actor_id,'resolved' AS action,a.occurred_at
     FROM tickets t CROSS JOIN LATERAL (
@@ -101,6 +111,15 @@ WITH clock AS (
     WHERE $2::text IS NULL AND bucket.section IS NOT NULL AND
         (bucket.section='reviews' OR $1::bigint IS NULL OR EXISTS (SELECT 1 FROM service_assignments a WHERE a.user_id=$1
               AND CASE WHEN c.kind='problem' THEN a.problem_id=c.id ELSE a.change_id=c.id END))
+), governance_work AS (
+    SELECT c.kind,c.id,c.title,c.reference,c.status,c.priority,
+           coalesce(f.deadline,r.deadline) AS deadline,r.review_date
+    FROM service_catalog c
+    LEFT JOIN findings f ON c.kind='finding' AND f.id=c.id
+    LEFT JOIN risks r ON c.kind='risk' AND r.id=c.id
+    WHERE c.kind IN ('finding','risk') AND c.status NOT IN ('resolved','closed','cancelled')
+      AND ($1::bigint IS NULL OR EXISTS (SELECT 1 FROM service_assignments a
+           WHERE a.user_id=$1 AND (CASE WHEN c.kind='finding' THEN a.finding_id ELSE a.risk_id END)=c.id))
 ), entries AS (
     SELECT bucket.section,w.record_type,w.id,w.title,w.reference,w.status,w.priority,w.deadline,w.blocked,w.overdue,w.project_id,
            CASE WHEN bucket.section IN ('overdue','due_today','upcoming') THEN 0 ELSE w.rank END AS rank,
@@ -124,6 +143,21 @@ WITH clock AS (
     UNION ALL
     SELECT s.section,s.kind,s.id,s.title,s.reference,s.status,s.priority,NULL,false,false,NULL,0,s.sort_key,s.id,NULL,s.outstanding,NULL
     FROM service_work s
+    UNION ALL
+    SELECT bucket.section,g.kind,g.id,g.title,g.reference,g.status,g.priority,d.day,false,coalesce(d.day<b.today,false),NULL,0,
+           coalesce((d.day-date '2000-01-01')::bigint,9223372036854775807),g.id,NULL,NULL,NULL
+    FROM governance_work g CROSS JOIN bounds b
+    CROSS JOIN LATERAL (VALUES
+        (g.kind || 's'),
+        (CASE WHEN g.kind='risk' AND g.priority IN ('high','critical') THEN 'elevated_risks' END),
+        (CASE WHEN g.kind='finding' AND g.deadline<b.today THEN 'remediation_overdue' END),
+        (CASE WHEN g.review_date<b.today+7 AND ($1::bigint IS NOT NULL OR g.review_date>=b.today) THEN 'risk_reviews' END),
+        (CASE WHEN g.deadline<b.today THEN 'overdue'
+              WHEN $1::bigint IS NOT NULL AND g.deadline=b.today THEN 'due_today'
+              WHEN g.deadline>=b.today AND g.deadline<b.today+7 THEN 'upcoming' END)
+    ) bucket(section)
+    CROSS JOIN LATERAL (SELECT CASE WHEN bucket.section='risk_reviews' THEN g.review_date ELSE g.deadline END AS day) d
+    JOIN sections s ON s.name=bucket.section
 ), totals AS (
     SELECT section,count(*) AS total FROM entries GROUP BY section
 ), ranked AS (

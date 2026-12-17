@@ -1,5 +1,18 @@
-export type Module = "problems" | "changes";
-export type Kind = "problem" | "change" | "ticket" | "task" | "project";
+export type Module = "problems" | "changes" | "findings" | "risks";
+export type Kind =
+  | "problem"
+  | "change"
+  | "ticket"
+  | "task"
+  | "project"
+  | "finding"
+  | "risk";
+export const moduleKinds = {
+  problems: "problem",
+  changes: "change",
+  findings: "finding",
+  risks: "risk",
+} as const;
 export type Related = {
   kind: Kind;
   id: number;
@@ -14,6 +27,10 @@ export type Summary = {
   priority: string;
   change_type: string | null;
   review: string | null;
+  category?: string | null;
+  strategy?: string | null;
+  deadline?: string | null;
+  review_date?: string | null;
 };
 export type Page<T> = { items: T[]; has_next: boolean; page: number };
 export type Detail = {
@@ -72,6 +89,8 @@ export async function serviceRequest<T>(path: string, init: RequestInit = {}) {
 export const labels: Record<Kind, string> = {
   problem: "Problem",
   change: "Change",
+  finding: "Finding",
+  risk: "Risk",
   ticket: "Ticket",
   task: "Task",
   project: "Project",

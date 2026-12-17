@@ -6,6 +6,8 @@ export const recordTypes = {
   project: "Project",
   milestone: "Milestone",
   change: "Change",
+  finding: "Finding",
+  risk: "Risk",
 } as const;
 
 export const statusFilters = {
@@ -23,6 +25,9 @@ export const entryKinds = {
   project_deadline: "Project deadline",
   milestone_deadline: "Milestone deadline",
   change_window: "Scheduled change",
+  remediation_deadline: "Remediation deadline",
+  treatment_deadline: "Treatment deadline",
+  risk_review: "Risk review",
 } as const;
 
 export const entryStatuses = {
@@ -35,6 +40,13 @@ export const entryStatuses = {
   cancelled: "Cancelled",
   failed: "Failed",
   rolled_back: "Rolled Back",
+  resolved: "Resolved",
+  closed: "Closed",
+  reopened: "Reopened",
+  identified: "Identified",
+  assessed: "Assessed",
+  treatment_in_progress: "Treatment In Progress",
+  monitoring: "Monitoring",
 } as const;
 
 export type Filters = {
@@ -103,5 +115,9 @@ export function sourceLink(entry: Entry) {
       return `#projects/${entry.project_id}/milestones/${entry.source_id}`;
     case "change":
       return `#changes/${entry.source_id}`;
+    case "finding":
+      return `#findings/${entry.source_id}`;
+    case "risk":
+      return `#risks/${entry.source_id}`;
   }
 }

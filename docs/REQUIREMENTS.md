@@ -60,6 +60,13 @@ Assignments may be individual or joint. Attribute actual contributions, not assi
 - Peer reviewers must be independent of submission, the current submitted revision, assignments and implementation actions. Material revisions to a reviewed plan require fresh approval where applicable. Outstanding obligations remain visible to the department, including when no independent reviewer is currently eligible.
 - Both modules are staff-only. Records, links, evidence and review decisions retain actor-attributed history. Tickets, Tasks and Projects show linked records. Dashboard and My Workspace show Service Management workload and applicable reviews. Calendar shows scheduled Change windows in Asia/Manila.
 
+### Infrastructure Governance V1
+
+- Findings document source, severity and recommended remediation. Resolving requires remediation results. Reopening a resolved or closed finding and cancelling an active finding require a reason. Earlier resolutions remain in history.
+- Risks record initial and optional residual likelihood and impact from 1 to 5. The server multiplies the ratings and classifies scores of 1–4 as Low, 5–11 as Medium, 12–19 as High, and 20–25 as Critical. Both ratings are required to calculate residual exposure. The initial ratings become immutable when formally assessed. Residual changes and review notes remain in actor-attributed history.
+- Treatment requires a documented assessment and plan. Acceptance requires a justification and review date once assessed and leaves the risk open. Closing requires a documented outcome and both residual ratings. Reopening requires a reason and returns the risk to assessment before treatment can resume. Cancelled records are terminal.
+- Findings and Risks have independent assignments, evidence and linked-record lifecycles. The Dashboard counts unresolved Findings, active Risks, current High and Critical exposure, overdue Finding remediation, and upcoming risk reviews. My Workspace shows assigned work and upcoming or overdue risk reviews. Calendar shows all-day Manila remediation, treatment and risk review dates.
+
 Nonfunctional baseline:
 - Local individual accounts, TOTP MFA, recovery codes, Argon2id, RBAC; both staff administrators and operators; backend permission checks; no self-approval when independent review required.
 - Internal HTTPS, authorized IT clients only, no internet exposure; dedicated database and persistent volumes.

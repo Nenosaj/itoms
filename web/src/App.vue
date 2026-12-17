@@ -7,6 +7,7 @@ import { check } from "./probes";
 import OperationsView from "./operations/OperationsView.vue";
 import ProjectsView from "./projects/ProjectsView.vue";
 import ServiceView from "./service/ServiceView.vue";
+import { caption, type Module as RecordModule } from "./service/api";
 import TasksView from "./tasks/TasksView.vue";
 import TicketsView from "./tickets/TicketsView.vue";
 
@@ -46,13 +47,12 @@ const showsOverview = computed(() => locationHash.value === "#overview");
 const showsWorkspace = computed(() => locationHash.value === "#workspace");
 const serviceModule = computed(
   () =>
-    /^#(problems|changes)(?:[/?]|$)/.exec(locationHash.value)?.[1] as
-      | "problems"
-      | "changes"
-      | undefined,
+    /^#(problems|changes|findings|risks)(?:[/?]|$)/.exec(
+      locationHash.value,
+    )?.[1] as RecordModule | undefined,
 );
 const serviceRoute = computed(() =>
-  locationHash.value.replace(/^#(?:problems|changes)\/?/, ""),
+  locationHash.value.replace(/^#(?:problems|changes|findings|risks)\/?/, ""),
 );
 const showsDashboard = computed(
   () =>
@@ -169,13 +169,18 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
             >Projects</a
           >
           <a
-            v-for="name in ['problems', 'changes'] as const"
+            v-for="name in [
+              'problems',
+              'changes',
+              'findings',
+              'risks',
+            ] as const"
             :key="name"
             :href="`#${name}`"
             :aria-current="serviceModule === name ? 'page' : undefined"
             class="mt-1 block rounded-md px-3 py-2 font-medium capitalize hover:bg-slate-800"
             :class="serviceModule === name && 'bg-teal-300/15 text-teal-200'"
-            >{{ name === "problems" ? "Problems" : "Changes" }}</a
+            >{{ caption(name) }}</a
           >
           <details class="mt-4 md:hidden">
             <summary class="cursor-pointer py-2">Planned modules</summary>

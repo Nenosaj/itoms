@@ -13,6 +13,8 @@ const types = {
   milestone: "Milestone",
   problem: "Problem",
   change: "Change",
+  finding: "Finding",
+  risk: "Risk",
 };
 const actions: Record<string, string> = {
   created: "Created",
@@ -52,7 +54,7 @@ const titleCase = (value: string) =>
         <StatusBadge
           v-if="row.priority"
           :variant="
-            row.priority === '1' || row.priority === 'urgent'
+            ['1', 'urgent', 'critical'].includes(row.priority)
               ? 'destructive'
               : 'secondary'
           "

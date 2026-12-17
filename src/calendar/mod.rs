@@ -25,6 +25,8 @@ enum RecordType {
     Project,
     Milestone,
     Change,
+    Finding,
+    Risk,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -46,6 +48,8 @@ impl RecordType {
             Self::Project => "project",
             Self::Milestone => "milestone",
             Self::Change => "change",
+            Self::Finding => "finding",
+            Self::Risk => "risk",
         }
     }
 }
@@ -71,6 +75,9 @@ enum Kind {
     ProjectDeadline,
     MilestoneDeadline,
     ChangeWindow,
+    RemediationDeadline,
+    TreatmentDeadline,
+    RiskReview,
 }
 
 impl Kind {
@@ -82,6 +89,9 @@ impl Kind {
             Self::ProjectDeadline => "project_deadline",
             Self::MilestoneDeadline => "milestone_deadline",
             Self::ChangeWindow => "change_window",
+            Self::RemediationDeadline => "remediation_deadline",
+            Self::TreatmentDeadline => "treatment_deadline",
+            Self::RiskReview => "risk_review",
         }
     }
 }
@@ -98,6 +108,13 @@ enum Status {
     Cancelled,
     Failed,
     RolledBack,
+    Resolved,
+    Closed,
+    Reopened,
+    Identified,
+    Assessed,
+    TreatmentInProgress,
+    Monitoring,
 }
 
 #[derive(Deserialize)]

@@ -3,6 +3,9 @@
 mod calendar_tests;
 mod crypto;
 #[cfg(test)]
+#[path = "../service/governance_tests.rs"]
+mod governance_tests;
+#[cfg(test)]
 #[path = "../operations/integration.rs"]
 mod operations_tests;
 #[cfg(test)]

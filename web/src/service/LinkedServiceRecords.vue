@@ -38,8 +38,11 @@ watch(
 </script>
 
 <template>
-  <section class="task-panel space-y-2" aria-label="Service management links">
-    <h2 class="font-semibold">Related Problems and Changes</h2>
+  <section
+    class="task-panel space-y-2"
+    aria-label="Related operational records"
+  >
+    <h2 class="font-semibold">Related records</h2>
     <p v-if="loading" role="status">Loading related records…</p>
     <template v-else-if="failed">
       <p role="alert">Related records could not be loaded.</p>
@@ -48,7 +51,7 @@ watch(
       </button>
     </template>
     <p v-else-if="!items.length" class="text-muted text-sm">
-      No linked service records.
+      No linked records.
     </p>
     <ul v-else class="space-y-1">
       <li v-for="row in items" :key="`${row.kind}:${row.id}`">

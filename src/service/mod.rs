@@ -15,6 +15,7 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use std::sync::Arc;
 
 mod change;
+mod governance;
 mod problem;
 
 #[derive(Debug)]
@@ -64,11 +65,13 @@ impl IntoResponse for Error {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
     Problem,
     Change,
+    Finding,
+    Risk,
     Ticket,
     Task,
     Project,
@@ -79,6 +82,8 @@ impl Kind {
         match self {
             Self::Problem => "problem",
             Self::Change => "change",
+            Self::Finding => "finding",
+            Self::Risk => "risk",
             Self::Ticket => "ticket",
             Self::Task => "task",
             Self::Project => "project",
@@ -88,6 +93,8 @@ impl Kind {
         match self {
             Self::Problem => "problems",
             Self::Change => "changes",
+            Self::Finding => "findings",
+            Self::Risk => "risks",
             Self::Ticket => "tickets",
             Self::Task => "tasks",
             Self::Project => "projects",
@@ -97,16 +104,22 @@ impl Kind {
         match self {
             Self::Problem => "problem_id",
             Self::Change => "change_id",
+            Self::Finding => "finding_id",
+            Self::Risk => "risk_id",
             Self::Ticket => "ticket_id",
             Self::Task => "task_id",
             Self::Project => "project_id",
         }
     }
-    fn ids(self, id: i64) -> (Option<i64>, Option<i64>) {
-        (
-            (self == Self::Problem).then_some(id),
-            (self == Self::Change).then_some(id),
+    fn managed(self) -> bool {
+        matches!(
+            self,
+            Self::Problem | Self::Change | Self::Finding | Self::Risk
         )
+    }
+
+    fn governance(self) -> bool {
+        matches!(self, Self::Finding | Self::Risk)
     }
 }
 
@@ -141,6 +154,8 @@ pub(crate) fn routes() -> Router<Arc<Auth>> {
                 )
                 .route("/{id}/reviews", post(change::review)),
         )
+        .nest("/api/findings", governance::finding_routes())
+        .nest("/api/risks", governance::risk_routes())
         .route("/api/service-links/{kind}/{id}", get(source_links))
         .layer(DefaultBodyLimit::max(96 * 1024))
 }
@@ -170,6 +185,11 @@ struct Filters {
     review: Option<bool>,
     upcoming: Option<bool>,
     eligible: Option<bool>,
+    category: Option<String>,
+    source: Option<String>,
+    strategy: Option<String>,
+    due: Option<String>,
+    elevated: Option<bool>,
 }
 
 async fn list(
@@ -183,26 +203,49 @@ async fn list(
         || filters.q.chars().count() > 160
         || filters.assignee.is_some_and(|id| id <= 0)
         || (filters.mine == Some(true) && filters.assignee.is_some())
+        || filters.due.as_deref().is_some_and(|due| {
+            !matches!(
+                due,
+                "overdue" | "review_due" | "review_upcoming" | "review_queue"
+            )
+        })
     {
         return Err(Error::Invalid("Invalid service list filters."));
     }
-    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(c)-'description' || jsonb_build_object('review',r.outstanding) FROM service_catalog c
+    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(c)-'description' || jsonb_build_object('review',r.outstanding,
+        'category',f.category,'source',f.source,'strategy',k.strategy,'deadline',coalesce(f.deadline,k.deadline),'review_date',k.review_date,
+        'initial_score',k.initial_score,'initial_class',k.initial_class,'residual_score',k.residual_score,'residual_class',k.residual_class) FROM service_catalog c
         LEFT JOIN current_change_review r ON c.kind='change' AND r.id=c.id
         LEFT JOIN changes w ON c.kind='change' AND w.id=c.id
-        WHERE c.kind=$1 AND ($2='' OR strpos(lower(concat_ws(' ',c.reference,c.title,c.description)),lower($2))>0)
+        LEFT JOIN findings f ON c.kind='finding' AND f.id=c.id
+        LEFT JOIN risks k ON c.kind='risk' AND k.id=c.id
+        CROSS JOIN LATERAL (SELECT (statement_timestamp() AT TIME ZONE 'Asia/Manila')::date AS today) clock
+        WHERE c.kind=$1 AND ($2='' OR strpos(lower(concat_ws(' ',c.reference,c.title,c.description,f.source_reference,k.consequences)),lower($2))>0)
         AND ($3::text IS NULL OR c.status=$3) AND ($4::text IS NULL OR c.priority=$4) AND ($5::text IS NULL OR c.change_type=$5)
         AND ($6::bigint IS NULL OR EXISTS (SELECT 1 FROM service_assignments a WHERE a.user_id=$6 AND
-            CASE WHEN c.kind='problem' THEN a.problem_id=c.id ELSE a.change_id=c.id END))
+            CASE c.kind WHEN 'problem' THEN a.problem_id WHEN 'change' THEN a.change_id
+                WHEN 'finding' THEN a.finding_id WHEN 'risk' THEN a.risk_id END=c.id))
         AND (NOT $8 OR c.status NOT IN ('resolved','closed','cancelled','completed','failed','rolled_back'))
         AND (NOT $9 OR r.outstanding IS NOT NULL) AND (NOT $10 OR (w.status IN ('planned','in_progress')
             AND w.planned_end>statement_timestamp()
             AND w.planned_start<(((statement_timestamp() AT TIME ZONE 'Asia/Manila')::date+7)::timestamp AT TIME ZONE 'Asia/Manila')))
         AND (NOT $11 OR (r.outstanding IS NOT NULL AND NOT ($12::bigint=ANY(r.ineligible_reviewers))))
+        AND ($13::text IS NULL OR f.category=$13) AND ($14::text IS NULL OR f.source=$14)
+        AND ($15::text IS NULL OR k.strategy=$15)
+        AND (NOT $17 OR (k.id IS NOT NULL AND c.priority IN ('high','critical')))
+        AND CASE $16::text
+            WHEN 'overdue' THEN coalesce(f.deadline,k.deadline)<clock.today AND c.status NOT IN ('resolved','closed','cancelled')
+            WHEN 'review_due' THEN k.review_date<=clock.today AND c.status NOT IN ('closed','cancelled')
+            WHEN 'review_upcoming' THEN k.review_date BETWEEN clock.today AND clock.today+6 AND c.status NOT IN ('closed','cancelled')
+            WHEN 'review_queue' THEN k.review_date<=clock.today+6 AND c.status NOT IN ('closed','cancelled')
+            ELSE true END
         ORDER BY c.updated_at DESC,c.id DESC LIMIT 26 OFFSET $7")
         .bind(kind.key()).bind(filters.q.trim()).bind(filters.status).bind(filters.priority).bind(filters.change_type)
         .bind(if filters.mine==Some(true){Some(staff.id)}else{filters.assignee}).bind((page-1)*25)
         .bind(filters.active.unwrap_or(false)).bind(filters.review.unwrap_or(false)).bind(filters.upcoming.unwrap_or(false))
-        .bind(filters.eligible.unwrap_or(false)).bind(staff.id).fetch_all(&auth.pool).await?;
+        .bind(filters.eligible.unwrap_or(false)).bind(staff.id)
+        .bind(filters.category).bind(filters.source).bind(filters.strategy).bind(filters.due).bind(filters.elevated.unwrap_or(false))
+        .fetch_all(&auth.pool).await?;
     let has_next = rows.len() > 25 && page < 10_000;
     Ok(Json(
         json!({"items":rows.into_iter().take(25).collect::<Vec<_>>(),"page":page,"has_next":has_next}),
@@ -262,10 +305,17 @@ async fn set_assignees(conn: &mut PgConnection, kind: Kind, id: i64, ids: &[i64]
     }
     let query = format!("DELETE FROM service_assignments WHERE {}=$1", kind.column());
     sqlx::query(&query).bind(id).execute(&mut *conn).await?;
-    let (problem, change) = kind.ids(id);
+    let insert = format!(
+        "INSERT INTO service_assignments({},user_id,slot) VALUES ($1,$2,$3)",
+        kind.column()
+    );
     for (slot, user) in (1_i16..).zip(ids) {
-        sqlx::query("INSERT INTO service_assignments(problem_id,change_id,user_id,slot) VALUES ($1,$2,$3,$4)")
-            .bind(problem).bind(change).bind(user).bind(slot).execute(&mut *conn).await?;
+        sqlx::query(&insert)
+            .bind(id)
+            .bind(user)
+            .bind(slot)
+            .execute(&mut *conn)
+            .await?;
     }
     Ok(())
 }
@@ -300,14 +350,22 @@ async fn record(
     event: &str,
     details: Value,
 ) -> Result<()> {
-    let (problem, change) = kind.ids(id);
-    sqlx::query("INSERT INTO service_activity(problem_id,change_id,actor_id,event,details) VALUES ($1,$2,$3,$4,$5)")
-        .bind(problem).bind(change).bind(actor).bind(event).bind(details).execute(&mut *conn).await?;
-    sqlx::query("INSERT INTO auth_audit(event,actor_id,problem_id,change_id) VALUES ($1,$2,$3,$4)")
+    let column = kind.column();
+    let activity = format!(
+        "INSERT INTO service_activity({column},actor_id,event,details) VALUES ($1,$2,$3,$4)"
+    );
+    sqlx::query(&activity)
+        .bind(id)
+        .bind(actor)
+        .bind(event)
+        .bind(details)
+        .execute(&mut *conn)
+        .await?;
+    let audit = format!("INSERT INTO auth_audit(event,actor_id,{column}) VALUES ($1,$2,$3)");
+    sqlx::query(&audit)
         .bind(format!("{}_{event}", kind.key()))
         .bind(actor)
-        .bind(problem)
-        .bind(change)
+        .bind(id)
         .execute(conn)
         .await?;
     Ok(())
@@ -410,16 +468,17 @@ async fn link(
     if input.target_id <= 0
         || input.kind == kind
         || (kind == Kind::Problem && input.kind == Kind::Project)
+        || (kind.governance() && input.kind == Kind::Ticket)
     {
         return Err(Error::Invalid("Choose an eligible related record."));
     }
     let mut tx = write(&auth.pool, &staff).await?;
-    // Both endpoints can edit the same Problem–Change link. Lock in Problem-first order.
-    if kind == Kind::Change && input.kind == Kind::Problem {
+    // Reciprocal writers take managed record locks in the same order.
+    if input.kind.managed() && input.kind < kind {
         lock_related(&mut tx, input.kind, input.target_id).await?;
     }
     lock(&mut tx, kind, id, input.version).await?;
-    if kind == Kind::Problem && input.kind == Kind::Change {
+    if input.kind.managed() && kind < input.kind {
         lock_related(&mut tx, input.kind, input.target_id).await?;
     }
     let column = kind.column();
@@ -460,7 +519,7 @@ async fn link(
             json!({"kind":input.kind,"id":input.target_id}),
         )
         .await?;
-        if matches!(input.kind, Kind::Problem | Kind::Change) {
+        if input.kind.managed() {
             bump(&mut tx, input.kind, input.target_id).await?;
             record(
                 &mut tx,
@@ -493,7 +552,7 @@ async fn source_links(
     Path((kind, id)): Path<(Kind, i64)>,
 ) -> Result<Json<Value>> {
     let sql=format!("SELECT jsonb_build_object('kind',related.kind,'id',related.id,'title',related.title,'reference',related.reference)
-        FROM service_links l CROSS JOIN LATERAL (VALUES ('problem',l.problem_id),('change',l.change_id),('ticket',l.ticket_id),('task',l.task_id),('project',l.project_id)) x(kind,id)
+        FROM service_links l CROSS JOIN LATERAL (VALUES ('problem',l.problem_id),('change',l.change_id),('ticket',l.ticket_id),('task',l.task_id),('project',l.project_id),('finding',l.finding_id),('risk',l.risk_id)) x(kind,id)
         JOIN LATERAL (
             SELECT kind,id,title,reference FROM service_catalog WHERE kind=x.kind AND id=x.id
             UNION ALL SELECT 'ticket',id,title,reference FROM ticket_display WHERE x.kind='ticket' AND id=x.id
@@ -528,9 +587,8 @@ async fn upload(
     async {
         let mut tx=write(&auth.pool,&staff).await?;
         lock(&mut tx,kind,id,input.version).await?;
-        let (problem,change)=kind.ids(id);
-        let evidence:i64=sqlx::query_scalar("INSERT INTO service_evidence(problem_id,change_id,actor_id,filename,file_bytes) VALUES ($1,$2,$3,$4,$5) RETURNING id")
-            .bind(problem).bind(change).bind(staff.id).bind(&input.name).bind(bytes.as_ref()).fetch_one(&mut *tx).await?;
+        let insert=format!("INSERT INTO service_evidence({},actor_id,filename,file_bytes) VALUES ($1,$2,$3,$4) RETURNING id",kind.column());
+        let evidence:i64=sqlx::query_scalar(&insert).bind(id).bind(staff.id).bind(&input.name).bind(bytes.as_ref()).fetch_one(&mut *tx).await?;
         bump(&mut tx,kind,id).await?;
         record(&mut tx,kind,id,staff.id,"evidence_added",json!({"id":evidence,"filename":input.name})).await?;
         tx.commit().await?;

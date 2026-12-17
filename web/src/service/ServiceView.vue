@@ -5,6 +5,7 @@ import { dateTime, jsonBody, names, type Assignee } from "../tasks/api";
 import {
   caption,
   labels,
+  moduleKinds,
   relatedHref,
   serviceRequest,
   type Detail,
@@ -22,9 +23,15 @@ const props = defineProps<{
   accountRevision: number;
 }>();
 const problem = computed(() => props.module === "problems");
-const label = computed(() => (problem.value ? "Problem" : "Change"));
+const change = computed(() => props.module === "changes");
+const finding = computed(() => props.module === "findings");
+const risk = computed(() => props.module === "risks");
+const governance = computed(() => finding.value || risk.value);
+const kind = computed(() => moduleKinds[props.module]);
+const label = computed(() => labels[kind.value]);
 const path = computed(() => props.route.split("?")[0]);
 const heading = ref<HTMLElement>();
+const errorMessage = ref<HTMLElement>();
 const assignees = ref<Assignee[]>([]);
 const assignmentError = ref("");
 const record = ref<Detail>();
@@ -44,8 +51,16 @@ const q = ref("");
 const statusFilter = ref("");
 const priorityFilter = ref("");
 const typeFilter = ref("");
+const sourceFilter = ref("");
+const dueFilter = ref("");
 const mine = ref(false);
-const filters = ["active", "upcoming", "review", "eligible"] as const;
+const filters = [
+  "active",
+  "upcoming",
+  "review",
+  "eligible",
+  "elevated",
+] as const;
 const applied = ref(new URLSearchParams());
 const searchKind = ref<Kind>("ticket");
 const searchTerm = ref("");
@@ -78,20 +93,100 @@ const changeStates = [
   "rolled_back",
   "cancelled",
 ];
-const statuses = computed(() => (problem.value ? problemStates : changeStates));
+const findingTransitions: Record<string, string[]> = {
+  open: ["open", "in_progress", "resolved", "cancelled"],
+  in_progress: ["in_progress", "resolved", "cancelled"],
+  reopened: ["reopened", "in_progress", "resolved", "cancelled"],
+  resolved: ["closed", "reopened"],
+  closed: ["reopened"],
+  cancelled: [],
+};
+const riskTransitions: Record<string, string[]> = {
+  identified: ["identified", "assessed", "cancelled"],
+  assessed: [
+    "assessed",
+    "treatment_in_progress",
+    "monitoring",
+    "closed",
+    "cancelled",
+  ],
+  treatment_in_progress: [
+    "treatment_in_progress",
+    "monitoring",
+    "closed",
+    "cancelled",
+  ],
+  monitoring: ["monitoring", "treatment_in_progress", "closed", "cancelled"],
+  reopened: ["reopened", "assessed", "cancelled"],
+  closed: ["reopened"],
+  cancelled: [],
+};
+const statuses = computed(() => {
+  if (finding.value) return Object.keys(findingTransitions);
+  if (risk.value) return Object.keys(riskTransitions);
+  return problem.value ? problemStates : changeStates;
+});
 const priorities = computed(() =>
   problem.value
     ? ["low", "medium", "high", "urgent"]
     : ["low", "medium", "high", "critical"],
 );
 const types = ["standard", "normal", "emergency"];
-const allowedLinks = computed<Kind[]>(() =>
-  problem.value
-    ? ["ticket", "task", "change"]
-    : ["ticket", "task", "project", "problem"],
+const categories = [
+  "infrastructure",
+  "security",
+  "operations",
+  "documentation",
+  "other",
+];
+const sources = ["assessment", "inspection", "incident", "audit", "other"];
+const strategies = ["mitigate", "accept", "avoid", "transfer"];
+const ratings = ["1", "2", "3", "4", "5"];
+const typeKey = computed(() =>
+  finding.value ? "category" : risk.value ? "strategy" : "change_type",
 );
-const longFields = computed(() =>
-  problem.value
+const typeLabel = computed(() =>
+  finding.value ? "Category" : risk.value ? "Treatment strategy" : "Type",
+);
+const priorityLabel = computed(() =>
+  finding.value
+    ? "Severity"
+    : risk.value
+      ? "Risk classification"
+      : problem.value
+        ? "Priority"
+        : "Risk",
+);
+const typeOptions = computed(() =>
+  finding.value ? categories : risk.value ? strategies : types,
+);
+const allowedLinks = computed<Kind[]>(() => {
+  if (finding.value) return ["risk", "project", "task", "problem", "change"];
+  if (risk.value) return ["finding", "project", "task", "problem", "change"];
+  return problem.value
+    ? ["ticket", "task", "change", "finding", "risk"]
+    : ["ticket", "task", "project", "problem", "finding", "risk"];
+});
+const longFields = computed((): Record<string, string> => {
+  if (finding.value)
+    return {
+      description: "Description",
+      recommended_action: "Recommended corrective action",
+      resolution: "Remediation results",
+      reason: "Reopening or cancellation reason",
+    };
+  if (risk.value)
+    return {
+      description: "Risk description",
+      consequences: "Potential consequences",
+      controls: "Existing controls",
+      treatment_plan: "Treatment plan",
+      justification: "Treatment justification",
+      review_notes: "Review and assessment notes",
+      treatment_outcome: "Treatment outcome",
+      reason: "Reopening or cancellation reason",
+    };
+  return problem.value
     ? {
         description: "Description",
         investigation: "Investigation notes",
@@ -110,10 +205,33 @@ const longFields = computed(() =>
         outcome: "Implementation or rollback outcome",
         validation: "Post-implementation validation results",
         reason: "Cancellation reason",
-      },
+      };
+});
+const governanceDetails = computed(
+  (): Record<string, string> =>
+    finding.value
+      ? {
+          category: "Category",
+          source: "Source",
+          source_reference: "Source document reference",
+          deadline: "Remediation deadline (Asia/Manila)",
+        }
+      : {
+          strategy: "Treatment strategy",
+          deadline: "Treatment deadline (Asia/Manila)",
+          review_date: "Review date (Asia/Manila)",
+        },
 );
+const riskRatings = [
+  { key: "initial_likelihood", label: "Initial likelihood", initial: true },
+  { key: "initial_impact", label: "Initial impact", initial: true },
+  { key: "residual_likelihood", label: "Residual likelihood", initial: false },
+  { key: "residual_impact", label: "Residual impact", initial: false },
+] as const;
 const transitions = computed(() => {
   const previous = record.value?.record.status;
+  if (finding.value) return findingTransitions[previous ?? ""] ?? [];
+  if (risk.value) return riskTransitions[previous ?? ""] ?? [];
   const type = draft.value.change_type;
   const needsReview =
     type === "normal" &&
@@ -161,11 +279,11 @@ const transitions = computed(() => {
   }
 });
 const frozen = computed(
-  () => !problem.value && Boolean(record.value?.record.actual_start),
+  () => change.value && Boolean(record.value?.record.actual_start),
 );
 const editable = computed(
   () =>
-    problem.value ||
+    (!governance.value && problem.value) ||
     !["completed", "rolled_back", "cancelled"].includes(
       record.value?.record.status ?? "",
     ),
@@ -178,25 +296,44 @@ function failure(cause: unknown) {
 function newDraft(data?: Detail) {
   const fields: Record<string, string> = {
     title: "",
-    status: problem.value ? "open" : "draft",
+    status: risk.value ? "identified" : change.value ? "draft" : "open",
   };
   for (const key of Object.keys(longFields.value)) fields[key] = "";
   Object.assign(
     fields,
-    problem.value
-      ? { priority: "medium" }
-      : {
-          change_type: "normal",
-          risk: "low",
-          procedure_reference: "",
-          planned_start_local: "",
-          planned_end_local: "",
-        },
+    finding.value
+      ? {
+          category: "infrastructure",
+          source: "assessment",
+          severity: "medium",
+          source_reference: "",
+          deadline: "",
+        }
+      : risk.value
+        ? {
+            strategy: "mitigate",
+            initial_likelihood: "1",
+            initial_impact: "1",
+            residual_likelihood: "",
+            residual_impact: "",
+            deadline: "",
+            review_date: "",
+          }
+        : problem.value
+          ? { priority: "medium" }
+          : {
+              change_type: "normal",
+              risk: "low",
+              procedure_reference: "",
+              planned_start_local: "",
+              planned_end_local: "",
+            },
   );
   if (data)
     for (const key of Object.keys(fields)) {
       const value = data.record[key];
-      if (typeof value === "string") fields[key] = value;
+      if (typeof value === "string" || typeof value === "number")
+        fields[key] = String(value);
     }
   draft.value = fields;
   if (data && !transitions.value.includes(fields.status))
@@ -229,7 +366,7 @@ async function load(page = 1) {
       const [data, links, history] = await Promise.all([
         serviceRequest<Detail>(endpoint(), init),
         serviceRequest<{ items: Related[] }>(
-          `service-links/${problem.value ? "problem" : "change"}/${path.value}`,
+          `service-links/${kind.value}/${path.value}`,
           init,
         ),
         serviceRequest<{ items: History[]; before: number | null }>(
@@ -259,12 +396,15 @@ watch(
     q.value = applied.value.get("q") ?? "";
     statusFilter.value = applied.value.get("status") ?? "";
     priorityFilter.value = applied.value.get("priority") ?? "";
-    typeFilter.value = applied.value.get("change_type") ?? "";
+    typeFilter.value = applied.value.get(typeKey.value) ?? "";
+    sourceFilter.value = applied.value.get("source") ?? "";
+    dueFilter.value = applied.value.get("due") ?? "";
     mine.value = applied.value.get("mine") === "true";
     record.value = undefined;
     list.value = undefined;
     editing.value = false;
     searchTerm.value = "";
+    searchKind.value = allowedLinks.value[0];
     searchRows.value = [];
     searchDone.value = false;
     pendingReview.value = { decision: "approved", comment: "" };
@@ -304,7 +444,9 @@ function apply(clear = false) {
       q: q.value,
       status: statusFilter.value,
       priority: priorityFilter.value,
-      change_type: typeFilter.value,
+      [typeKey.value]: typeFilter.value,
+      source: sourceFilter.value,
+      due: dueFilter.value,
     }))
       if (value) params.set(key, value);
     if (mine.value) params.set("mine", "true");
@@ -325,16 +467,48 @@ async function mutation(action: (isCurrent: () => boolean) => Promise<void>) {
   try {
     await action(isCurrent);
   } catch (cause) {
-    if (isCurrent()) failure(cause);
+    if (isCurrent()) {
+      failure(cause);
+      await nextTick();
+      if (isCurrent()) errorMessage.value?.focus();
+    }
   } finally {
     busy.value = false;
   }
 }
 
+async function reloadRecord() {
+  const route = props.route;
+  editing.value = false;
+  await load(list.value?.page ?? 1);
+  await nextTick();
+  if (!disposed && props.route === route) {
+    (error.value ? errorMessage.value : heading.value)?.focus();
+  }
+}
+
 function save() {
   void mutation(async (isCurrent) => {
+    const dates = governance.value
+      ? {
+          deadline: draft.value.deadline || null,
+          ...(risk.value
+            ? { review_date: draft.value.review_date || null }
+            : {}),
+        }
+      : {};
+    const scores = risk.value
+      ? Object.fromEntries(
+          riskRatings.map(({ key }) => [
+            key,
+            draft.value[key] ? Number(draft.value[key]) : null,
+          ]),
+        )
+      : {};
     const data = {
       ...draft.value,
+      ...dates,
+      ...scores,
       assignee_ids: chosenStaff.value,
       procedure_confirmed: procedureConfirmed.value,
       planned_start_local: draft.value.planned_start_local || null,
@@ -441,7 +615,9 @@ function historyValue(entry: History, key: string) {
   const data = entry.details.record;
   if (!data || typeof data !== "object") return "";
   const value = (data as Record<string, unknown>)[key];
-  return typeof value === "string" ? value : "";
+  return typeof value === "string" || typeof value === "number"
+    ? String(value)
+    : "";
 }
 </script>
 
@@ -485,16 +661,15 @@ function historyValue(entry: History, key: string) {
         Edit {{ label.toLowerCase() }}
       </button>
     </header>
-    <p v-if="error" class="task-panel" role="alert">
+    <p
+      v-if="error"
+      ref="errorMessage"
+      class="task-panel"
+      role="alert"
+      tabindex="-1"
+    >
       {{ error }}
-      <button
-        class="task-secondary"
-        type="button"
-        @click="
-          editing = false;
-          load(list?.page ?? 1);
-        "
-      >
+      <button class="task-secondary" type="button" @click="reloadRecord">
         {{ editing ? "Discard edits and reload" : "Reload" }}
       </button>
     </p>
@@ -519,7 +694,7 @@ function historyValue(entry: History, key: string) {
           </select></label
         >
         <label :for="`${module}-priority-filter`"
-          >{{ problem ? "Priority" : "Risk" }}
+          >{{ priorityLabel }}
           <select :id="`${module}-priority-filter`" v-model="priorityFilter">
             <option value="">All</option>
             <option v-for="level in priorities" :key="level" :value="level">
@@ -528,14 +703,39 @@ function historyValue(entry: History, key: string) {
           </select></label
         >
         <label v-if="!problem" for="change-type-filter"
-          >Type
+          >{{ typeLabel }}
           <select id="change-type-filter" v-model="typeFilter">
             <option value="">All types</option>
-            <option v-for="type in types" :key="type" :value="type">
+            <option v-for="type in typeOptions" :key="type" :value="type">
               {{ caption(type) }}
             </option>
           </select></label
         >
+        <div v-if="finding">
+          <label for="governance-source-filter">Source</label>
+          <select id="governance-source-filter" v-model="sourceFilter">
+            <option value="">All sources</option>
+            <option v-for="source in sources" :key="source" :value="source">
+              {{ caption(source) }}
+            </option>
+          </select>
+        </div>
+        <div v-if="governance">
+          <label for="governance-due-filter">Deadlines and reviews</label>
+          <select id="governance-due-filter" v-model="dueFilter">
+            <option value="">All dates</option>
+            <option value="overdue">
+              {{ finding ? "Overdue remediation" : "Overdue treatment" }}
+            </option>
+            <template v-if="risk">
+              <option value="review_due">Review due or overdue</option>
+              <option value="review_upcoming">
+                Reviews in the next seven Manila dates
+              </option>
+              <option value="review_queue">Upcoming and overdue reviews</option>
+            </template>
+          </select>
+        </div>
         <label class="flex items-center gap-2" :for="`${module}-mine`"
           ><input :id="`${module}-mine`" v-model="mine" type="checkbox" />
           Assigned to me</label
@@ -579,6 +779,13 @@ function historyValue(entry: History, key: string) {
               ><StatusBadge v-if="item.change_type">{{
                 caption(item.change_type)
               }}</StatusBadge
+              ><StatusBadge v-if="item.category || item.strategy">{{
+                caption(item.category ?? item.strategy ?? "")
+              }}</StatusBadge
+              ><span v-if="item.deadline" class="text-muted text-sm"
+                >Due {{ item.deadline }}</span
+              ><span v-if="item.review_date" class="text-muted text-sm"
+                >Review {{ item.review_date }}</span
               ><StatusBadge v-if="item.review" variant="destructive">{{
                 item.review === "prior"
                   ? "Approval required"
@@ -645,7 +852,7 @@ function historyValue(entry: History, key: string) {
           </option>
         </select></label
       >
-      <template v-else>
+      <template v-if="change">
         <label for="service-type"
           >Change type
           <select
@@ -712,6 +919,86 @@ function historyValue(entry: History, key: string) {
           outcome is recorded.
         </p>
       </template>
+      <template v-if="finding">
+        <div
+          v-for="field in [
+            { key: 'category', label: 'Category', options: categories },
+            { key: 'source', label: 'Source', options: sources },
+            { key: 'severity', label: 'Severity', options: priorities },
+          ]"
+          :key="field.key"
+        >
+          <label :for="`governance-${field.key}`">{{ field.label }}</label>
+          <select :id="`governance-${field.key}`" v-model="draft[field.key]">
+            <option
+              v-for="option in field.options"
+              :key="option"
+              :value="option"
+            >
+              {{ caption(option) }}
+            </option>
+          </select>
+        </div>
+        <div>
+          <label for="governance-source-reference"
+            >Source document reference</label
+          >
+          <input
+            id="governance-source-reference"
+            v-model="draft.source_reference"
+            maxlength="200"
+          />
+        </div>
+      </template>
+      <template v-if="risk">
+        <div v-for="rating in riskRatings" :key="rating.key">
+          <label :for="`governance-${rating.key}`">{{ rating.label }}</label>
+          <select
+            :id="`governance-${rating.key}`"
+            v-model="draft[rating.key]"
+            :disabled="rating.initial && Boolean(record?.record.assessed_at)"
+          >
+            <option v-if="!rating.initial" value="">Unassessed</option>
+            <option v-for="value in ratings" :key="value" :value="value">
+              {{ value }}
+            </option>
+          </select>
+        </div>
+        <div>
+          <label for="governance-strategy">Treatment strategy</label>
+          <select id="governance-strategy" v-model="draft.strategy">
+            <option
+              v-for="strategy in strategies"
+              :key="strategy"
+              :value="strategy"
+            >
+              {{ caption(strategy) }}
+            </option>
+          </select>
+        </div>
+        <div>
+          <label for="governance-review-date">Review date (Asia/Manila)</label>
+          <input
+            id="governance-review-date"
+            v-model="draft.review_date"
+            type="date"
+          />
+        </div>
+        <p class="text-muted text-sm sm:col-span-2">
+          Scores are likelihood × impact. Record assessment notes before
+          treatment. For acceptance, enter justification and a review date. To
+          close, record the treatment outcome and both residual ratings.
+        </p>
+      </template>
+      <div v-if="governance">
+        <label for="governance-deadline"
+          >{{
+            finding ? "Remediation deadline" : "Treatment deadline"
+          }}
+          (Asia/Manila)</label
+        >
+        <input id="governance-deadline" v-model="draft.deadline" type="date" />
+      </div>
       <fieldset :disabled="frozen" class="sm:col-span-2">
         <legend class="font-medium">Assignees (up to two)</legend>
         <p v-if="assignmentError" role="alert">{{ assignmentError }}</p>
@@ -733,7 +1020,7 @@ function historyValue(entry: History, key: string) {
         >
       </fieldset>
       <p
-        v-if="!problem"
+        v-if="change"
         id="service-validation-help"
         class="text-muted text-sm sm:col-span-2"
       >
@@ -790,8 +1077,14 @@ function historyValue(entry: History, key: string) {
       <section class="task-panel space-y-3" aria-label="Record details">
         <div class="flex flex-wrap gap-2">
           <StatusBadge>{{ caption(record.record.status) }}</StatusBadge
-          ><StatusBadge>{{
-            caption(String(record.record.priority ?? record.record.risk))
+          ><StatusBadge v-if="!risk">{{
+            caption(
+              String(
+                record.record.priority ??
+                  record.record.risk ??
+                  record.record.severity,
+              ),
+            )
           }}</StatusBadge
           ><StatusBadge v-if="record.record.change_type">{{
             caption(String(record.record.change_type))
@@ -799,6 +1092,41 @@ function historyValue(entry: History, key: string) {
         </div>
         <p>Assigned to {{ names(record.assignees) }}</p>
         <dl class="space-y-3">
+          <template v-if="governance">
+            <div v-for="(text, key) in governanceDetails" :key="key">
+              <template v-if="record.record[key]">
+                <dt class="font-semibold">{{ text }}</dt>
+                <dd class="wrap-anywhere">
+                  {{
+                    key === "category" || key === "source" || key === "strategy"
+                      ? caption(String(record.record[key]))
+                      : record.record[key]
+                  }}
+                </dd>
+              </template>
+            </div>
+          </template>
+          <template v-if="risk">
+            <div>
+              <dt class="font-semibold">Initial assessment</dt>
+              <dd>
+                {{ record.record.initial_likelihood }} ×
+                {{ record.record.initial_impact }} =
+                {{ record.record.initial_score }} ·
+                {{ caption(String(record.record.initial_class)) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="font-semibold">Residual assessment</dt>
+              <dd v-if="record.record.residual_score">
+                {{ record.record.residual_likelihood }} ×
+                {{ record.record.residual_impact }} =
+                {{ record.record.residual_score }} ·
+                {{ caption(String(record.record.residual_class)) }}
+              </dd>
+              <dd v-else>Unassessed</dd>
+            </div>
+          </template>
           <template v-for="(text, key) in longFields" :key="key"
             ><div v-if="record.record[key]">
               <dt class="font-semibold">{{ text }}</dt>
@@ -973,9 +1301,9 @@ function historyValue(entry: History, key: string) {
 
       <section class="task-panel space-y-3" aria-labelledby="service-evidence">
         <h2 id="service-evidence" class="font-semibold">
-          {{ problem ? "Evidence attachments" : "Validation evidence" }}
+          {{ change ? "Validation evidence" : "Evidence attachments" }}
         </h2>
-        <p v-if="!problem" class="text-muted text-sm">
+        <p v-if="change" class="text-muted text-sm">
           Only files attached after implementation starts count toward
           completion. Earlier attachments stay available for reference.
         </p>
@@ -1025,6 +1353,31 @@ function historyValue(entry: History, key: string) {
                 "
                 class="mt-1 space-y-2"
               >
+                <template v-if="risk">
+                  <div>
+                    <dt class="font-medium">Initial assessment</dt>
+                    <dd>
+                      {{ historyValue(entry, "initial_likelihood") }} ×
+                      {{ historyValue(entry, "initial_impact") }} =
+                      {{ historyValue(entry, "initial_score") }} ·
+                      {{ caption(historyValue(entry, "initial_class")) }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="font-medium">Residual assessment</dt>
+                    <dd v-if="historyValue(entry, 'residual_score')">
+                      {{ historyValue(entry, "residual_likelihood") }} ×
+                      {{ historyValue(entry, "residual_impact") }} =
+                      {{ historyValue(entry, "residual_score") }} ·
+                      {{ caption(historyValue(entry, "residual_class")) }}
+                    </dd>
+                    <dd v-else>Unassessed</dd>
+                  </div>
+                  <div v-if="historyValue(entry, 'review_date')">
+                    <dt class="font-medium">Review date (Asia/Manila)</dt>
+                    <dd>{{ historyValue(entry, "review_date") }}</dd>
+                  </div>
+                </template>
                 <template v-for="(text, key) in longFields" :key="key"
                   ><div v-if="historyValue(entry, String(key))">
                     <dt class="font-medium">{{ text }}</dt>

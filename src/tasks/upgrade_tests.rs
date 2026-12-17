@@ -158,7 +158,68 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+    {
+        let mut conn = owner.acquire().await.unwrap();
+        conn.apply(migrator.iter().find(|m| m.version == 8).unwrap())
+            .await
+            .unwrap();
+    }
+    let problem: i64 = sqlx::query_scalar(
+        "INSERT INTO problems(title,description,priority,created_by)
+         VALUES ('Existing synthetic problem','Previous service work','high',$1) RETURNING id",
+    )
+    .bind(actor)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO service_assignments(problem_id,user_id,slot) VALUES ($1,$2,1)")
+        .bind(problem)
+        .bind(actor)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO service_links(problem_id,task_id) VALUES ($1,$2)")
+        .bind(problem)
+        .bind(old_task)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO service_activity(problem_id,actor_id,event,details) VALUES ($1,$2,'created','{}')")
+        .bind(problem).bind(actor).execute(&owner).await.unwrap();
+    sqlx::query("INSERT INTO service_evidence(problem_id,actor_id,filename,file_bytes) VALUES ($1,$2,'before.txt',decode('4142','hex'))")
+        .bind(problem).bind(actor).execute(&owner).await.unwrap();
     migrator.run(&owner).await.unwrap();
+    let (status, service_record) = json_call(
+        &app,
+        "GET",
+        &format!("/api/problems/{problem}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(service_record["assignees"][0]["id"], actor);
+    assert_eq!(service_record["evidence"][0]["filename"], "before.txt");
+    let (status, service_links) = json_call(
+        &app,
+        "GET",
+        &format!("/api/service-links/problem/{problem}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(service_links["items"][0]["id"], old_task);
+    let (status, service_history) = json_call(
+        &app,
+        "GET",
+        &format!("/api/problems/{problem}/history"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(service_history["items"][0]["event"], "created");
     assert_eq!(
         json_call(
             &app,

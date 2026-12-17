@@ -61,6 +61,11 @@ const labels: Record<SectionName, string> = {
   changes: "Active changes",
   scheduled_changes: "Upcoming changes",
   reviews: "Outstanding change reviews",
+  findings: "Unresolved findings",
+  risks: "Active risks",
+  elevated_risks: "High and critical risks",
+  remediation_overdue: "Overdue finding remediation",
+  risk_reviews: "Risk reviews",
 };
 const typeLabels: Partial<Record<RecordType, string>> = {
   ticket: "Tickets",
@@ -77,6 +82,10 @@ const cards: SectionName[] = [
   "blocked_tasks",
   "blocked_subtasks",
   "projects",
+  "findings",
+  "risks",
+  "elevated_risks",
+  "remediation_overdue",
 ];
 const queueOrder = computed<SectionName[]>(() =>
   props.personal
@@ -94,6 +103,9 @@ const queueOrder = computed<SectionName[]>(() =>
         "problems",
         "changes",
         "reviews",
+        "findings",
+        "risks",
+        "risk_reviews",
         "contributions",
       ]
     : [
@@ -106,6 +118,7 @@ const queueOrder = computed<SectionName[]>(() =>
         "problems",
         "scheduled_changes",
         "reviews",
+        "risk_reviews",
         "activity",
         "accomplishments",
       ],
@@ -120,6 +133,10 @@ const workloads: Partial<Record<SectionName, string>> = {
   problems: "problems?active=true",
   changes: "changes?active=true",
   scheduled_changes: "changes?upcoming=true",
+  findings: "findings?active=true",
+  risks: "risks?active=true",
+  elevated_risks: "risks?active=true&elevated=true",
+  remediation_overdue: "findings?due=overdue",
 };
 const expanded = reactive<Partial<Record<SectionName, Section>>>({});
 const pageErrors = reactive<Partial<Record<SectionName, string>>>({});
@@ -130,6 +147,10 @@ let pending: AbortController | undefined;
 function workloadLink(name: SectionName) {
   if (name === "reviews")
     return `#changes?review=true${props.personal ? "&eligible=true" : ""}`;
+  if (name === "risk_reviews")
+    return props.personal
+      ? "#risks?mine=true&due=review_queue"
+      : "#risks?due=review_upcoming";
   const route = workloads[name];
   return route ? `#${route}${props.personal ? "&mine=true" : ""}` : undefined;
 }

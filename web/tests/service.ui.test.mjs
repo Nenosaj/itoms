@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  button,
   heading,
   label,
   launch,
@@ -107,6 +108,88 @@ test("Change review submits the displayed version and refreshes the independent 
       .getByText("Retrospective review due")
       .waitFor({ state: "hidden" });
     assert.equal(await heading(page, "Synthetic emergency change").count(), 1);
+  } finally {
+    await browser?.close();
+    await frontend.close();
+  }
+});
+
+test("Finding validation and stale errors keep focus on the error and allow recovery", async () => {
+  const frontend = await startFrontend();
+  let browser;
+  try {
+    browser = await launch();
+    const page = await browser.newPage();
+    page.setDefaultTimeout(8000);
+    const detail = {
+      record: {
+        id: 1,
+        version: 2,
+        title: "Synthetic keyboard finding",
+        reference: "FND-000001",
+        description: "Synthetic controls",
+        status: "open",
+        category: "operations",
+        source: "inspection",
+        severity: "high",
+      },
+      assignees: [],
+      evidence: [],
+      review: null,
+    };
+    await page.route("**/api/**", (route) => {
+      const request = route.request();
+      switch (new URL(request.url()).pathname) {
+        case "/api/auth/session":
+          return route.fulfill({
+            json: { username: "synthetic-governance", role: "operator" },
+          });
+        case "/api/findings/1":
+          if (request.method() !== "PUT")
+            return route.fulfill({ json: detail });
+          if (!request.postDataJSON().resolution)
+            return route.fulfill({
+              status: 400,
+              json: { error: "Document remediation results." },
+            });
+          detail.record.version = 3;
+          return route.fulfill({
+            status: 409,
+            json: { error: "This record was changed by another staff member." },
+          });
+        default:
+          return route.fulfill({
+            json: { items: [], before: null, assignees: [] },
+          });
+      }
+    });
+    await page.goto(frontend.origin + "/#findings/1");
+    await button(page, "Edit finding").press("Enter");
+    await page.locator("#service-status").selectOption("resolved");
+    await page.locator("#service-title").fill("Draft finding title");
+    await button(page, "Save changes").press("Enter");
+    const alert = page.getByRole("alert");
+    await alert.filter({ hasText: "Document remediation results." }).waitFor();
+    await page.locator('[role="alert"]:focus').waitFor();
+    assert.equal(
+      await page.locator("#service-title").inputValue(),
+      "Draft finding title",
+    );
+    await page
+      .locator("#service-resolution")
+      .fill("Recorded synthetic remediation.");
+    await button(page, "Save changes").press("Enter");
+    await alert
+      .filter({ hasText: "changed by another staff member" })
+      .waitFor();
+    await page.locator('[role="alert"]:focus').waitFor();
+    assert.equal(
+      await page.locator("#service-resolution").inputValue(),
+      "Recorded synthetic remediation.",
+    );
+    await button(page, "Discard edits and reload").press("Enter");
+    await page.locator("h1:focus").waitFor();
+    assert.equal(await heading(page, "Synthetic keyboard finding").count(), 1);
   } finally {
     await browser?.close();
     await frontend.close();

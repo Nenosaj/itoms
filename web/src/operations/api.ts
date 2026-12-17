@@ -4,6 +4,8 @@ export type RecordType =
   | "subtask"
   | "project"
   | "problem"
+  | "finding"
+  | "risk"
   | "change"
   | "milestone";
 export type SectionName =
@@ -23,6 +25,11 @@ export type SectionName =
   | "problems"
   | "changes"
   | "scheduled_changes"
+  | "findings"
+  | "risks"
+  | "elevated_risks"
+  | "remediation_overdue"
+  | "risk_reviews"
   | "reviews";
 
 export type Entry = {
@@ -113,5 +120,9 @@ export function sourceLink(row: Entry) {
       return `#problems/${row.id}`;
     case "change":
       return `#changes/${row.id}`;
+    case "finding":
+      return `#findings/${row.id}`;
+    case "risk":
+      return `#risks/${row.id}`;
   }
 }

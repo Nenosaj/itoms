@@ -30,6 +30,7 @@ enum Section {
     Accomplishments,
     Contributions,
     Milestones,
+    RiskReviews,
 }
 
 impl Section {
@@ -42,12 +43,13 @@ impl Section {
             Self::Accomplishments => "accomplishments",
             Self::Contributions => "contributions",
             Self::Milestones => "milestones",
+            Self::RiskReviews => "risk_reviews",
         }
     }
 
     fn available(self, personal: bool) -> bool {
         match self {
-            Self::Overdue | Self::Upcoming => true,
+            Self::Overdue | Self::Upcoming | Self::RiskReviews => true,
             Self::DueToday | Self::Contributions | Self::Milestones => personal,
             Self::Activity | Self::Accomplishments => !personal,
         }
@@ -71,6 +73,8 @@ enum RecordType {
     Milestone,
     Problem,
     Change,
+    Finding,
+    Risk,
 }
 
 impl RecordType {
@@ -83,6 +87,8 @@ impl RecordType {
             Self::Milestone => "milestone",
             Self::Problem => "problem",
             Self::Change => "change",
+            Self::Finding => "finding",
+            Self::Risk => "risk",
         }
     }
 }
@@ -223,6 +229,7 @@ async fn snapshot(
             Section::Accomplishments,
             Section::Contributions,
             Section::Milestones,
+            Section::RiskReviews,
         ]
         .into_iter()
         .find(|kind| kind.key() == name)

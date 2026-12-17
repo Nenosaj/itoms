@@ -38,7 +38,7 @@ const visible = computed(() =>
         <StatusBadge>{{ entryKinds[entry.kind] }}</StatusBadge>
         <StatusBadge
           :variant="
-            ['done', 'completed'].includes(entry.status)
+            ['done', 'completed', 'resolved', 'closed'].includes(entry.status)
               ? 'success'
               : 'secondary'
           "

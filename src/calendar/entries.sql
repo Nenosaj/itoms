@@ -43,13 +43,30 @@ WITH bounds AS (
     WHERE c.status IN ('planned','in_progress','completed','failed','rolled_back','cancelled')
       AND c.planned_start < (b.to_date::timestamp AT TIME ZONE 'Asia/Manila')
       AND c.planned_end > (b.from_date::timestamp AT TIME ZONE 'Asia/Manila')
+
+    UNION ALL
+
+    SELECT f.id,f.title,f.status,f.deadline,'finding','remediation_deadline',
+           f.status NOT IN ('resolved','closed','cancelled') AND f.deadline < (b.as_of AT TIME ZONE 'Asia/Manila')::date,
+           NULL,NULL,NULL
+    FROM findings f CROSS JOIN bounds b
+    WHERE f.deadline >= b.from_date AND f.deadline < b.to_date
+
+    UNION ALL
+
+    SELECT r.id,r.title,r.status,d.day,'risk',d.kind,
+           r.status NOT IN ('closed','cancelled') AND d.day < (b.as_of AT TIME ZONE 'Asia/Manila')::date,
+           NULL,NULL,NULL
+    FROM risks r CROSS JOIN bounds b
+    CROSS JOIN LATERAL (VALUES (r.deadline,'treatment_deadline'),(r.review_date,'risk_review')) d(day,kind)
+    WHERE d.day >= b.from_date AND d.day < b.to_date
 ), page AS (
     SELECT e.* FROM entries e
     WHERE ($3::text IS NULL OR e.record_type = $3)
       AND CASE $4::text
           WHEN 'active_or_completed' THEN e.status <> 'cancelled'
-          WHEN 'active' THEN e.status NOT IN ('done', 'completed', 'cancelled', 'failed', 'rolled_back')
-          WHEN 'completed' THEN e.status IN ('done', 'completed')
+          WHEN 'active' THEN e.status NOT IN ('done', 'completed', 'cancelled', 'failed', 'rolled_back', 'resolved', 'closed')
+          WHEN 'completed' THEN e.status IN ('done', 'completed', 'resolved', 'closed')
           WHEN 'cancelled' THEN e.status = 'cancelled'
           ELSE true
       END
@@ -61,6 +78,10 @@ WITH bounds AS (
           WHEN e.record_type='change' THEN
               EXISTS (SELECT 1 FROM service_assignments a
                       WHERE a.change_id=e.source_id AND ($5=0 OR a.user_id=$5)) <> ($5=0)
+          WHEN e.record_type IN ('finding','risk') THEN
+              EXISTS (SELECT 1 FROM service_assignments a
+                      WHERE (CASE WHEN e.record_type='finding' THEN a.finding_id ELSE a.risk_id END)=e.source_id
+                      AND ($5=0 OR a.user_id=$5)) <> ($5=0)
           ELSE
               EXISTS (SELECT 1 FROM project_assignments a
                       WHERE a.project_id = e.project_id AND ($5 = 0 OR a.user_id = $5)) <> ($5 = 0)
