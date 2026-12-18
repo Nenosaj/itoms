@@ -8,7 +8,7 @@
     "lint": "eslint .",
     "typecheck": "vue-tsc --noEmit",
     "build": "npm run typecheck && vite build",
-    "test": "node --test tests/probes.test.mjs tests/calendar.test.mjs",
+    "test": "node --test tests/probes.test.mjs tests/calendar.test.mjs tests/markdown.test.mjs",
     "smoke": "node --test tests/live.mjs"
   },
   "dependencies": {

@@ -15,8 +15,11 @@ mod operations_tests;
 #[path = "../projects/integration.rs"]
 mod project_tests;
 #[cfg(test)]
+mod resources_tests;
+#[cfg(test)]
 #[path = "../service/integration.rs"]
 mod service_tests;
+mod settings;
 #[cfg(test)]
 #[path = "../tasks/integration.rs"]
 mod task_tests;
@@ -46,6 +49,9 @@ pub enum Error {
     Unauthenticated,
     Forbidden,
     Conflict,
+    StaleSettings,
+    SelfStatusChange,
+    MissingAccount,
     FinalRecoveryCode,
     Limited,
     Internal,
@@ -71,6 +77,15 @@ impl IntoResponse for Error {
             ),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Request forbidden"),
             Self::Conflict => (StatusCode::CONFLICT, "Account or enrollment already exists"),
+            Self::StaleSettings => (
+                StatusCode::CONFLICT,
+                "Account settings changed. Reload before saving.",
+            ),
+            Self::SelfStatusChange => (
+                StatusCode::FORBIDDEN,
+                "You cannot change your own account status or deactivate the last active administrator.",
+            ),
+            Self::MissingAccount => (StatusCode::NOT_FOUND, "Account not found"),
             Self::FinalRecoveryCode => (
                 StatusCode::CONFLICT,
                 "Use Reset authenticator with your final recovery code to keep access to your account",
@@ -148,6 +163,8 @@ fn routes(auth: Arc<Auth>) -> Router {
         .merge(crate::calendar::routes())
         .merge(crate::operations::routes())
         .merge(crate::service::routes())
+        .merge(crate::resources::routes())
+        .merge(settings::routes())
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn_with_state(
             auth.clone(),
@@ -159,6 +176,7 @@ fn routes(auth: Arc<Auth>) -> Router {
 pub(crate) struct Staff {
     pub(crate) id: i64,
     token: Vec<u8>,
+    admin: bool,
 }
 
 impl axum::extract::FromRequestParts<Arc<Auth>> for Staff {
@@ -173,11 +191,19 @@ impl axum::extract::FromRequestParts<Arc<Auth>> for Staff {
         if !matches!(role.as_str(), "admin" | "operator") {
             return Err(Error::Forbidden);
         }
-        Ok(Self { id, token })
+        Ok(Self {
+            id,
+            token,
+            admin: role == "admin",
+        })
     }
 }
 
 impl Staff {
+    pub(crate) fn is_admin(&self) -> bool {
+        self.admin
+    }
+
     pub(crate) async fn recheck(&self, conn: &mut PgConnection) -> Result<()> {
         principal(conn, &self.token).await?;
         Ok(())
@@ -402,7 +428,7 @@ async fn login(
     limit(&auth.pool, &format!("login-name:{bucket}"), 8).await?;
     let mut conn = auth.pool.acquire().await?;
     let account: Option<(i64, String, i64)> = sqlx::query_as(
-        "SELECT id, password_hash, password_version FROM auth_users WHERE username = $1",
+        "SELECT id, password_hash, password_version FROM auth_users WHERE username = $1 AND active",
     )
     .bind(name)
     .fetch_optional(&mut *conn)
@@ -434,7 +460,7 @@ async fn login(
     .await?;
     let mut tx = auth.pool.begin().await?;
     let enrolled: Option<bool> = sqlx::query_scalar(
-        "SELECT totp_secret IS NOT NULL FROM auth_users WHERE id = $1 AND password_version = $2 FOR UPDATE",
+        "SELECT totp_secret IS NOT NULL FROM auth_users WHERE id = $1 AND password_version = $2 AND active FOR UPDATE",
     ).bind(id).bind(version).fetch_optional(&mut *tx).await?;
     let enrolled = enrolled.ok_or(Error::Unauthenticated)?;
     if let Some(prior) = token(&auth, &headers) {
@@ -724,7 +750,7 @@ fn active_token(auth: &Auth, headers: &HeaderMap) -> Result<Vec<u8>> {
 async fn principal(conn: &mut PgConnection, token: &[u8]) -> Result<(i64, String, String)> {
     sqlx::query_as(
         "SELECT u.id, u.username, u.role FROM auth_sessions s JOIN auth_users u ON u.id = s.user_id
-         WHERE s.token_hash = $1 AND s.verified AND s.expires_at > clock_timestamp()
+         WHERE s.token_hash = $1 AND s.verified AND s.expires_at > clock_timestamp() AND u.active
          FOR SHARE OF s",
     )
     .bind(token)

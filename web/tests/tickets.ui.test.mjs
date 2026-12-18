@@ -126,6 +126,21 @@ async function withPage(
       return request.fulfill({ json: empty });
     if (url.pathname === "/api/tickets/37")
       return request.fulfill({ json: baseline });
+    if (url.pathname === "/api/settings/profile")
+      return request.fulfill({
+        json: {
+          username: "synthetic-alpha",
+          role,
+          display_name: "",
+          version: 1,
+          authenticator_enrolled: true,
+          other_sessions: 0,
+        },
+      });
+    if (url.pathname === "/api/settings/users")
+      return request.fulfill({ json: { items: [], more: false } });
+    if (url.pathname.startsWith("/api/knowledge/links/"))
+      return request.fulfill({ json: { items: [], more: false } });
     return request.fulfill({ status: 404, json: { error: "Not found" } });
   });
   try {
@@ -371,7 +386,10 @@ test("operator sees ticket controls and can add work and evidence with visible a
     async (page) => {
       await button(page, "Edit ticket").waitFor();
       await page.getByText("Account security", { exact: true }).click();
-      assert.equal(await button(page, "Create account").count(), 0);
+      await heading(page, "Settings").waitFor();
+      assert.equal(await button(page, "User Administration").count(), 0);
+      await page.goBack();
+      await button(page, "Edit ticket").waitFor();
       await label(page, "Update text").fill("Synthetic <b>work</b> marker");
       await submit(page, "Add update", "POST", "/api/tickets/37/updates", 200);
       await page.getByRole("status").getByText("Update added.").waitFor();
@@ -450,11 +468,13 @@ test("a newly provisioned IT account is available in the next assignment form", 
     async (page) => {
       await page.getByText("No tickets match these filters.").waitFor();
       await page.getByText("Account security", { exact: true }).click();
+      await button(page, "User Administration").click();
       await page.getByLabel(/^Username \(/).fill(newPerson.username);
       await page
         .getByLabel(/^Initial password/)
         .fill("Synthetic form input only");
       await submit(page, "Create account", "POST", "/api/auth/users", 201);
+      await page.getByRole("link", { name: "Tickets", exact: true }).click();
       await page.getByRole("link", { name: "New standard ticket" }).click();
       await label(page, "Impact").waitFor();
       assert.equal(

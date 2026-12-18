@@ -11,11 +11,17 @@ import ServiceView from "./service/ServiceView.vue";
 import { caption, type Module as RecordModule } from "./service/api";
 import TasksView from "./tasks/TasksView.vue";
 import TicketsView from "./tickets/TicketsView.vue";
+import ActivityView from "./resources/ActivityView.vue";
+import ApplicationsView from "./resources/ApplicationsView.vue";
+import KnowledgeBacklinks from "./resources/KnowledgeBacklinks.vue";
+import KnowledgeView from "./resources/KnowledgeView.vue";
+import SettingsView from "./resources/SettingsView.vue";
+import type { LinkKind } from "./resources/api";
 
 const accountRevision = ref(0);
 const groups = {
-  Resources: ["Knowledge Base", "Application Hub"],
-  Administration: ["Reports & Analytics", "Activity Logs", "Settings"],
+  Resources: { knowledge: "Knowledge Base", applications: "Application Hub" },
+  Administration: { activity: "Activity Logs", settings: "Settings" },
 };
 
 const checking = ref(true);
@@ -60,6 +66,31 @@ const serviceModule = computed(
 const serviceRoute = computed(() =>
   locationHash.value.replace(/^#(?:problems|changes|findings|risks)\/?/, ""),
 );
+const resourceModule = computed(
+  () =>
+    /^#(knowledge|applications|activity|settings)(?:\/|$)/.exec(
+      locationHash.value,
+    )?.[1],
+);
+const resourceRoute = computed(() =>
+  locationHash.value.replace(/^#[^/]+\/?/, ""),
+);
+const knowledgeTarget = computed(() => {
+  const match =
+    /^#(tickets|tasks|projects|problems|changes|findings|risks)\/(\d+)$/.exec(
+      locationHash.value,
+    );
+  if (match) return { kind: match[1].slice(0, -1) as LinkKind, id: match[2] };
+  const maintenance = /^#maintenance\/(schedules|templates)\/(\d+)$/.exec(
+    locationHash.value,
+  );
+  if (maintenance)
+    return {
+      kind: `maintenance_${maintenance[1].slice(0, -1)}` as LinkKind,
+      id: maintenance[2],
+    };
+  return undefined;
+});
 const showsDashboard = computed(
   () =>
     !showsWorkspace.value &&
@@ -69,6 +100,7 @@ const showsDashboard = computed(
     !showsProjects.value &&
     !showsCalendar.value &&
     !showsMaintenance.value &&
+    !resourceModule.value &&
     !serviceModule.value,
 );
 
@@ -81,7 +113,8 @@ function navigate() {
     (showsTickets.value ||
       showsTasks.value ||
       showsProjects.value ||
-      showsOverview.value)
+      showsOverview.value ||
+      resourceModule.value)
   ) {
     void nextTick(() => {
       if (locationHash.value === destination)
@@ -99,6 +132,13 @@ async function refresh() {
 }
 
 onMounted(() => {
+  try {
+    const theme = localStorage.getItem("itoms-theme");
+    if (theme === "light" || theme === "dark")
+      document.documentElement.style.colorScheme = theme;
+  } catch {
+    // The browser's default color scheme remains available.
+  }
   window.addEventListener("hashchange", navigate);
   void refresh();
 });
@@ -106,7 +146,11 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
 </script>
 
 <template>
-  <AuthGate @account-created="accountRevision++">
+  <AuthGate
+    v-slot="{ profile }"
+    :settings="resourceModule === 'settings'"
+    @account-created="accountRevision++"
+  >
     <a
       class="sr-only focus:not-sr-only"
       href="#main-content"
@@ -196,26 +240,32 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
             :class="showsMaintenance && 'bg-teal-300/15 text-teal-200'"
             >Preventive Maintenance</a
           >
-          <details class="mt-4 md:hidden">
-            <summary class="cursor-pointer py-2">Planned modules</summary>
-            <ul class="space-y-2 pl-3 text-slate-300">
-              <li v-for="item in Object.values(groups).flat()" :key="item">
-                {{ item }}
-              </li>
-            </ul>
-          </details>
-          <div class="hidden md:block">
+          <div>
             <section v-for="(items, group) in groups" :key="group" class="mt-5">
               <h2
                 class="mb-1 flex justify-between text-xs font-semibold tracking-wide text-slate-400"
               >
-                {{ group }} <span class="font-normal">Planned</span>
+                {{ group }}
               </h2>
               <ul class="text-slate-300">
-                <li v-for="item in items" :key="item" class="py-1">
-                  {{ item }}
+                <li v-for="(label, key) in items" :key="key">
+                  <a
+                    :href="`#${key}`"
+                    :aria-current="resourceModule === key ? 'page' : undefined"
+                    class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
+                    :class="
+                      resourceModule === key && 'bg-teal-300/15 text-teal-200'
+                    "
+                    >{{ label }}</a
+                  >
                 </li>
               </ul>
+              <p
+                v-if="group === 'Administration'"
+                class="px-3 py-2 text-slate-400"
+              >
+                Reports &amp; Analytics · Planned
+              </p>
             </section>
           </div>
         </nav>
@@ -256,6 +306,25 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
         <MaintenanceView
           v-else-if="showsMaintenance"
           :route="maintenanceRoute"
+          :account-revision="accountRevision"
+        />
+        <KnowledgeView
+          v-else-if="resourceModule === 'knowledge'"
+          :route="resourceRoute"
+        />
+        <ApplicationsView
+          v-else-if="resourceModule === 'applications'"
+          :route="resourceRoute"
+        />
+        <ActivityView
+          v-else-if="resourceModule === 'activity'"
+          :route="resourceRoute"
+          :admin="profile.role === 'admin'"
+        />
+        <SettingsView
+          v-else-if="resourceModule === 'settings'"
+          :username="profile.username"
+          :admin="profile.role === 'admin'"
           :account-revision="accountRevision"
         />
         <OperationsView
@@ -316,6 +385,11 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
             Check the development database and local credentials, then retry.
           </p>
         </div>
+        <KnowledgeBacklinks
+          v-if="knowledgeTarget"
+          :kind="knowledgeTarget.kind"
+          :id="knowledgeTarget.id"
+        />
       </main>
     </div>
   </AuthGate>

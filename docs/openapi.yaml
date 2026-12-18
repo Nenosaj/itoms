@@ -118,7 +118,7 @@ paths:
                   recovery_codes:
                     type: array
                     items: { type: string }
-        '401': { description: Session, password, or authenticator code rejected }
+        '401': { description: "Session, password, or authenticator code rejected" }
         '403': { description: Browser origin rejected }
         '429': { description: Rate limit reached }
   /api/auth/session:
@@ -213,7 +213,7 @@ paths:
                   properties:
                     quick: { type: boolean }
       responses:
-        '201': { description: Created ticket with its reference, history and attachments }
+        '201': { description: "Created ticket with its reference, history and attachments" }
         '400': { description: Invalid ticket details }
         '401': { description: Authenticated session required }
         '403': { description: Browser origin rejected }
@@ -477,7 +477,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/ServiceDetail' }
         '400': { description: Invalid transition or incomplete documentation }
-        '403': { description: Staff role, trusted origin or reviewer independence required }
+        '403': { description: "Staff role, trusted origin or reviewer independence required" }
         '409': { description: Stale version }
         '413': { description: JSON request exceeds the record body limit }
   /api/changes/{id}/links:
@@ -570,7 +570,7 @@ paths:
         - { name: source, in: query, schema: { $ref: '#/components/schemas/FindingSource' } }
         - { name: due, in: query, schema: { type: string, enum: [overdue] } }
       responses:
-        '200': { description: Paginated records with reference, title, status, classification or severity, and relevant Manila dates }
+        '200': { description: "Paginated records with reference, title, status, classification or severity, and relevant Manila dates" }
         '400': { description: Invalid filters }
         '401': { description: Verified session required }
         '403': { description: Staff role required }
@@ -683,7 +683,7 @@ paths:
         - { name: elevated, in: query, schema: { type: boolean }, description: High and critical effective classification }
         - { name: due, in: query, schema: { type: string, enum: [overdue, review_due, review_upcoming, review_queue] } }
       responses:
-        '200': { description: Paginated records with reference, title, status, classification or severity, and relevant Manila dates }
+        '200': { description: "Paginated records with reference, title, status, classification or severity, and relevant Manila dates" }
         '400': { description: Invalid filters }
         '401': { description: Verified session required }
         '403': { description: Staff role required }
@@ -852,7 +852,7 @@ paths:
                     interval_count: { type: integer, nullable: true, minimum: 1, maximum: 366 }
       responses:
         '201': { description: Created schedule with PM reference and next date }
-        '400': { description: Invalid recurrence, dates, assignments or template state }
+        '400': { description: "Invalid recurrence, dates, assignments or template state" }
   /api/maintenance/schedules/{id}:
     parameters:
       - { $ref: '#/components/parameters/ServiceId' }
@@ -937,7 +937,7 @@ paths:
                 date: { type: string, format: date, nullable: true, description: Required for rescheduling }
       responses:
         '200': { description: Updated Task }
-        '400': { description: Invalid action, state, date or reason }
+        '400': { description: "Invalid action, state, date or reason" }
         '409': { description: Stale Task version }
   /api/maintenance/tasks/{id}/evidence:
     parameters:
@@ -1038,7 +1038,7 @@ paths:
                     maxItems: 250
                     items: { $ref: '#/components/schemas/CalendarEntry' }
                   next_cursor: { type: string, nullable: true }
-        '400': { description: Invalid date range, filter or continuation cursor }
+        '400': { description: "Invalid date range, filter or continuation cursor" }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role required }
   /api/tasks:
@@ -1100,7 +1100,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TaskDetail' }
-        '400': { description: Invalid task fields, assignees, or parent relationship }
+        '400': { description: "Invalid task fields, assignees, or parent relationship" }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
         '404': { description: No such parent task }
@@ -1202,7 +1202,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TaskDetail' }
-        '400': { description: Invalid prerequisite set, task status, or circular relationship }
+        '400': { description: "Invalid prerequisite set, task status, or circular relationship" }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
         '404': { description: No such dependent task }
@@ -1233,7 +1233,7 @@ paths:
         '400': { description: Ineligible task or membership }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
-        '404': { description: Task, project, or milestone not found in the selected scope }
+        '404': { description: "Task, project, or milestone not found in the selected scope" }
         '409': { description: Stale task version }
         '422': { description: Invalid JSON field type }
   /api/projects:
@@ -1312,7 +1312,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ProjectDetail' }
-        '400': { description: Invalid fields, transition or closure }
+        '400': { description: "Invalid fields, transition or closure" }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
         '404': { description: Project not found }
@@ -1373,12 +1373,386 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MilestoneDetail' }
-        '400': { description: Invalid fields, transition, project status or closure }
+        '400': { description: "Invalid fields, transition, project status or closure" }
         '401': { description: Authenticated MFA session required }
         '403': { description: Staff role or trusted browser origin required }
         '404': { description: Project or milestone not found }
         '409': { description: Stale milestone version }
         '422': { description: Invalid JSON field type or enum value }
+  /api/knowledge:
+    get:
+      summary: Search current knowledge articles
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 160 }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 400 }
+        - name: category
+          in: query
+          required: false
+          schema: { type: string, maxLength: 80 }
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [draft, published, archived] }
+        - name: article_type
+          in: query
+          required: false
+          schema: { type: string, enum: [sop, troubleshooting, known_error, technical, reference] }
+      responses:
+        '200': { description: "Page of up to 25 summaries, newest first; default includes drafts and published articles" }
+        '401': { description: Verified staff session required }
+    post:
+      summary: Create an article and its first immutable revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArticleFields' }
+      responses:
+        '201': { description: "Article detail with current version" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/knowledge/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: Get article content, authorship, attachments and linked records
+      responses:
+        '200': { description: "Current article detail" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+    put:
+      summary: Save a new article revision and update its operational links
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArticleEdit' }
+      responses:
+        '200': { description: "Updated article detail" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '404': { description: Record or associated resource not found or not visible }
+        '409': { description: Record version is stale }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/knowledge/{id}/revisions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: List immutable revision metadata
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 400 }
+      responses:
+        '200': { description: "Page of revision summaries, newest first" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+  /api/knowledge/{id}/revisions/{revision}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: revision
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: Read a historical revision
+      responses:
+        '200': { description: "Article content and metadata at the requested revision" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+  /api/knowledge/{id}/revisions/{revision}/restore:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: revision
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    post:
+      summary: Restore content as a new revision with the current version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CurrentVersion' }
+      responses:
+        '200': { description: "Updated article detail; lifecycle state, links and attachments retained" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '404': { description: Record or associated resource not found or not visible }
+        '409': { description: Record version is stale }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/knowledge/{id}/attachments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    post:
+      summary: Upload a validated attachment
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema: { type: string, maxLength: 120 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: "New attachment ID" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '404': { description: Record or associated resource not found or not visible }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/knowledge/{id}/attachments/{attachment}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: attachment
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: Download an article-scoped attachment
+      responses:
+        '200': { description: "Binary download with a forced attachment disposition" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+  /api/knowledge/targets:
+    get:
+      summary: Find operational link targets by title or reference
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [ticket, problem, change, task, project, finding, risk, maintenance_schedule, maintenance_template] }
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 160 }
+      responses:
+        '200': { description: "Up to 20 records of the requested kind" }
+        '401': { description: Verified staff session required }
+  /api/knowledge/links/{kind}/{id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [ticket, problem, change, task, project, finding, risk, maintenance_schedule, maintenance_template] }
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: List articles linked to a source record
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 400 }
+      responses:
+        '200': { description: "Page of article references, titles and lifecycle states" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+  /api/applications:
+    get:
+      summary: Search application cards in category and display order
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 160 }
+        - name: archived
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 400 }
+      responses:
+        '200': { description: "Page of up to 25 active or archived entries" }
+        '401': { description: Verified staff session required }
+    post:
+      summary: Add an audited application directory entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationFields' }
+      responses:
+        '201': { description: "Created application" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/applications/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: Get a directory entry
+      responses:
+        '200': { description: "Application details and version" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+    put:
+      summary: Edit, reorder or archive an application directory entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationEdit' }
+      responses:
+        '200': { description: "Updated application" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '404': { description: Record or associated resource not found or not visible }
+        '409': { description: Record version is stale }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/activity:
+    get:
+      summary: List authorized audit events in reverse chronological order
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 160 }
+        - name: actor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 64 }
+        - name: module
+          in: query
+          required: false
+          schema: { type: string, maxLength: 80 }
+        - name: action
+          in: query
+          required: false
+          schema: { type: string, maxLength: 80 }
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 400 }
+      responses:
+        '200': { description: "Page of up to 25 audit summaries; default window is the latest 30 Manila dates" }
+        '401': { description: Verified staff session required }
+  /api/activity/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      summary: Read an authorized audit event and any safe captured change metadata
+      responses:
+        '200': { description: "Audit event; security and account administration events require an administrator" }
+        '401': { description: Verified staff session required }
+        '404': { description: Record or associated resource not found or not visible }
+  /api/settings/profile:
+    get:
+      summary: Read the verified user's profile, enrollment and session count
+      responses:
+        '200': { description: "Current profile and settings version" }
+        '401': { description: Verified staff session required }
+    put:
+      summary: Update the verified user's display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileEdit' }
+      responses:
+        '204': { description: "Profile updated" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '409': { description: Record version is stale }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/settings/users:
+    get:
+      summary: List staff accounts as an administrator
+      parameters:
+        - name: after
+          in: query
+          required: false
+          schema: { type: integer, format: int64, minimum: 0 }
+      responses:
+        '200': { description: "Up to 50 account summaries with role, status, version and enrollment" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+  /api/settings/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    put:
+      summary: Activate or deactivate another account with fresh administrator reauthentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountStatusEdit' }
+      responses:
+        '204': { description: "Account state updated, and sessions revoked atomically on deactivation" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+        '404': { description: Record or associated resource not found or not visible }
+        '409': { description: Record version is stale }
+        '400': { description: Invalid fields or request }
+        '413': { description: Request exceeds the route size limit }
+  /api/settings/sessions/revoke-others:
+    post:
+      summary: Sign out all other sessions for the current verified account
+      responses:
+        '204': { description: "Other verified and pending sessions revoked" }
+        '401': { description: Verified staff session required }
+        '403': { description: Browser origin or permission rejected }
+  /api/settings/system:
+    get:
+      summary: Read non-sensitive application identity and operating timezone
+      responses:
+        '200': { description: "Application name, version and Asia/Manila operating timezone; health and readiness are separate probes" }
+        '401': { description: Verified staff session required }
 components:
   responses:
     ServiceDetail:
@@ -1429,6 +1803,73 @@ components:
               username: { type: string }
               password: { type: string, format: password }
   schemas:
+    CurrentVersion:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, format: int64, minimum: 1 }
+    ArticleFields:
+      type: object
+      required: [title, summary, article_type, category, tags, content, references_url, status]
+      properties:
+        title: { type: string, maxLength: 160 }
+        summary: { type: string, maxLength: 600 }
+        article_type: { type: string, enum: [sop, troubleshooting, known_error, technical, reference] }
+        category: { type: string, maxLength: 80 }
+        tags:
+          type: array
+          maxItems: 12
+          items: { type: string, maxLength: 40 }
+        content: { type: string, maxLength: 32000, description: Markdown source }
+        references_url:
+          type: array
+          maxItems: 8
+          items: { type: string, format: uri, maxLength: 2048 }
+        status: { type: string, enum: [draft, published, archived] }
+        links:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            required: [kind, record_id]
+            properties:
+              kind: { type: string, enum: [ticket, problem, change, task, project, finding, risk, maintenance_schedule, maintenance_template] }
+              record_id: { type: integer, format: int64, minimum: 1 }
+    ArticleEdit:
+      allOf:
+        - { $ref: '#/components/schemas/ArticleFields' }
+        - { $ref: '#/components/schemas/CurrentVersion' }
+    ApplicationFields:
+      type: object
+      required: [name, description, category, destination, icon, display_order, archived]
+      properties:
+        name: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 600 }
+        category: { type: string, maxLength: 80 }
+        destination: { type: string, format: uri, maxLength: 2048, description: Absolute HTTP or HTTPS URL without credentials }
+        icon: { type: string, enum: [globe, server, folder, book, shield, monitor] }
+        display_order: { type: integer, minimum: 0, maximum: 10000 }
+        archived: { type: boolean }
+    ApplicationEdit:
+      allOf:
+        - { $ref: '#/components/schemas/ApplicationFields' }
+        - { $ref: '#/components/schemas/CurrentVersion' }
+    ProfileEdit:
+      allOf:
+        - { $ref: '#/components/schemas/CurrentVersion' }
+        - type: object
+          required: [display_name]
+          properties:
+            display_name: { type: string, maxLength: 100 }
+    AccountStatusEdit:
+      allOf:
+        - { $ref: '#/components/schemas/CurrentVersion' }
+        - type: object
+          required: [active, password, code]
+          properties:
+            active: { type: boolean }
+            password: { type: string, format: password }
+            code: { type: string, pattern: '^[0-9]{6}$' }
     GovernanceClass:
       type: string
       enum: [low, medium, high, critical]
@@ -1596,7 +2037,7 @@ components:
             outstanding: { type: string, nullable: true, enum: [prior, retrospective, null] }
             decision: { type: string, nullable: true, enum: [approved, rejected, null] }
             can_review: { type: boolean }
-            history: { type: array, items: { type: object, description: Reviewer, timestamp, comments, decision and plan revision } }
+            history: { type: array, items: { type: object, description: "Reviewer, timestamp, comments, decision and plan revision" } }
     OperationsSnapshot:
       type: object
       required: [as_of, today, time_zone, ticket_status, ticket_priority, accomplishments_by_type, sections]
@@ -1649,10 +2090,10 @@ components:
       type: object
       required: [id, record_type, kind, date, source_id, title, status, overdue, project_id, project_title, milestone_id, milestone_title, starts_at, ends_at]
       properties:
-        id: { type: string, example: 'project_start:42', description: Stable entry ID using the kind and source ID, plus the Manila date for Change windows }
+        id: { type: string, example: 'project_start:42', description: "Stable entry ID using the kind and source ID, plus the Manila date for Change windows" }
         record_type: { type: string, enum: [task, subtask, project, milestone, change, finding, risk, maintenance_task, maintenance_schedule] }
         kind: { type: string, enum: [task_deadline, subtask_deadline, project_start, project_deadline, milestone_deadline, change_window, remediation_deadline, treatment_deadline, risk_review, maintenance_occurrence, maintenance_schedule] }
-        date: { type: string, format: date, description: Asia/Manila date, one entry per intersecting date for a Change window }
+        date: { type: string, format: date, description: "Asia/Manila date, one entry per intersecting date for a Change window" }
         source_id: { type: integer, format: int64 }
         title: { type: string }
         status: { type: string, enum: [open, planned, in_progress, on_hold, done, completed, cancelled, failed, rolled_back, resolved, closed, reopened, identified, assessed, treatment_in_progress, monitoring] }

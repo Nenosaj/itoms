@@ -1,5 +1,29 @@
 # Project status
 
+## Knowledge and Administration V1
+
+Implemented against `fcbd01c4278ab985a185ae98cc87cf22d9b43ec9`. Knowledge Base supports staff-authored Markdown articles with read-only revision history, restoration, secure attachments and links to operational records. Application Hub provides searchable, ordered shortcuts with audited updates and archive controls. Activity Logs let staff find operational events and reserve security and account administration events for administrators. Settings reuse Foundation B password, authenticator, recovery and provisioning flows and add display names, other-session revocation, account activation controls and browser-local theme preferences.
+
+No application dependency was added. Application Hub uses built-in symbols.
+
+### Independent acceptance, 2026-12-18
+
+**Passed independent acceptance for all four modules.** Corrected acceptance defects in Application Hub URL validation, Activity Log redaction and Settings stale-edit recovery. Shortcut validation rejects ambiguous numeric IPv4 notation and malformed percent escapes. The audit projection checks allowed value types as well as field names. Reloading account administration clears a stale confirmation and returns focus to the section heading.
+
+The final consolidated automated run passed **56 Rust/PostgreSQL and 7 frontend tests, with zero failures**. One pre-existing browser-backed Rust case was filtered in favor of targeted Chrome DevTools acceptance. The counts exclude repeated executions. Formatting, strict Clippy, frontend lint, type checking, OpenAPI validation and both builds passed. Coverage includes private audit row filtering before pagination, nested sensitive-value exclusion, concurrent administrator deactivation, account and session rollback on audit failure, KB revision rollback, attachment scope and published history. Existing password, MFA reset and recovery-code protections passed.
+
+Authenticated Chrome DevTools checks used isolated synthetic administrator and operator accounts. Verified KB preview and safe rendering, publication and archiving, operational record links, stale-save recovery and restoration. Verified shortcut filtering, ordering, archiving and safe link attributes, audit drill-down and restricted filters, and profile edits, session revocation, fresh MFA, stale account recovery and deactivation. Both the deactivated session and a new sign-in were rejected. Keyboard navigation and rejection focus passed. The four main views fit at 375, 768 and 1440 px in light and dark. Dashboard, My Workspace and Calendar loaded, and creating KB and Hub records left workload and accomplishment totals unchanged.
+
+The private persistent-development backup restored into a disposable database. Migration `0011` passed rehearsal and was applied through SQLx. All **34** existing relation fingerprints matched after restore, rehearsal and application, including account and audit relations. SQLx checksums, referential constraints, defaults and runtime privileges passed. The existing [manual review app](http://127.0.0.1:5176/#knowledge) returned HTTP 200 for health and readiness. The persistent development web and API processes were stopped before review and remained stopped.
+
+### Formal acceptance and phase completion, 2026-12-18
+
+**Knowledge and Administration V1 is formally accepted, and the phase is complete.** Independent verification and manual usability review covered Knowledge Base, Application Hub, Activity Logs and Settings. The publication checkpoint against `fcbd01c4278ab985a185ae98cc87cf22d9b43ec9` reused **56 unique backend tests and 7 unique frontend tests with zero failures**. One existing browser-backed Rust case was filtered for targeted authenticated Chrome DevTools verification at 375, 768 and 1440 px in light and dark themes.
+
+The accepted build includes the URL validation, audit field validation and Settings recovery corrections. Verification covered authentication, authorization, fresh MFA, session revocation and concurrent administrator protection. Migration `0011` was applied after verified backup restoration and rehearsal, with all 34 existing relation fingerprints matching.
+
+Legacy audit events link to source history when detailed reasons or before-and-after values were captured there. The audit stream carries no request identifiers. The private backup, local evidence and synthetic credentials stay outside source control.
+
 ## Preventive Maintenance V1
 
 Implemented against Infrastructure Governance baseline `579c17f4bf8b3502eaf2d4be4799b29b307413b4`. Maintenance templates and PM schedules produce versioned, independently assigned top-level Tasks. Occurrences retain their original date and template snapshot. Completion uses the ordinary Task endpoint and requires mandatory checklist items and notes. Skip, reschedule and reopen have dedicated reasoned actions. Reopening clears current progress and preserves earlier results and evidence.

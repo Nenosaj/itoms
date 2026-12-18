@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 
 type Profile = { username: string; role: "admin" | "operator" };
+defineProps<{ settings?: boolean }>();
 const emit = defineEmits<{ accountCreated: [] }>();
 const profile = ref<Profile | null>(null);
 const step = ref<"loading" | "login" | "mfa" | "account">("loading");
@@ -328,10 +329,14 @@ const createAccount = () =>
           </ul>
           <button @click="recoveryCodes = []">I saved the codes</button>
         </div>
-        <details v-else>
-          <summary class="cursor-pointer font-semibold">
-            Account security
-          </summary>
+        <a v-else-if="!settings" class="task-link text-sm" href="#settings"
+          >Account security</a
+        >
+        <Teleport
+          v-if="settings && showApplication"
+          defer
+          to="#account-security-controls"
+        >
           <form
             class="mt-4 grid max-w-md gap-3"
             @submit.prevent="changePassword"
@@ -386,8 +391,13 @@ const createAccount = () =>
             </label>
             <button :disabled="busy">Replace recovery codes</button>
           </form>
+        </Teleport>
+        <Teleport
+          v-if="settings && showApplication && profile.role === 'admin'"
+          defer
+          to="#account-administration-controls"
+        >
           <form
-            v-if="profile.role === 'admin'"
             class="mt-6 grid max-w-md gap-3"
             @submit.prevent="createAccount"
           >
@@ -420,11 +430,11 @@ const createAccount = () =>
             </div>
             <button :disabled="busy">Create account</button>
           </form>
-        </details>
+        </Teleport>
       </section>
     </div>
   </component>
-  <slot v-if="showApplication" />
+  <slot v-if="showApplication && profile" :profile="profile" />
 </template>
 
 <style scoped>

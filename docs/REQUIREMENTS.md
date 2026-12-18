@@ -17,12 +17,19 @@ Confirmed scope: comprehensive, phased internal ITOMS for two equal IT operators
 | Knowledge Base | Searchable SOPs, troubleshooting, known issues, revisions and references to authoritative docs |
 | Application Hub | Configurable names, descriptions, icons, categories and URLs opening new tabs |
 | Reports & Analytics | Individual and department, daily/weekly/monthly/quarterly/annual/custom; contribution tracking and exports |
-| Activity Logs | Operational audit, security events, technical troubleshooting visibility |
-| Settings | Users, roles, categories, preferences and supported configuration |
+| Activity Logs | Read-only operational audit and authorized security events, with date, actor, module and action filters |
+| Settings | Account security, staff administration, theme preference and safe system information |
 
 Ticket states: Open, In Progress, Pending, Resolved, Closed, Reopened, Cancelled. Quick priority defaults P4; standard uses impact/urgency matrix (high/medium/low rows and columns: P1/P2/P3; P2/P3/P4; P3/P4/P4). Overrides require reason/history. Pending reason and resolution notes required as applicable. Cancelled tickets do not count as resolved.
 
 Assignments may be individual or joint. Attribute actual contributions, not assignment alone. Department totals count each eligible outcome once; do not blindly sum linked module metrics. Exact eligibility and report templates pending.
+
+### Knowledge and Administration V1
+
+- All staff can draft, publish and archive knowledge articles under stable KB references. Search covers the current revision. Restoring an earlier revision preserves the current lifecycle state, operational links and attachments. Article content and external references remain available in immutable revisions.
+- The Application Hub groups HTTP(S) shortcuts by category and display order. It accepts private hosts, opens active shortcuts in new tabs, and records versioned changes. Archived shortcuts remain visible in a separate filter. The server never contacts destinations.
+- Activity Logs expose operational audit metadata to staff and restrict account administration and security events to administrators. Dates are inclusive Manila dates. Legacy events retain their captured metadata and link to the source workflow for more detail.
+- Settings use existing password, authenticator, recovery and provisioning controls. Staff can edit their display name, revoke other sessions and choose a browser-local theme. An administrator must reauthenticate with a password and fresh TOTP before activating or deactivating another account. Deactivation revokes its sessions. Self-deactivation and deactivation of the last active administrator are blocked. System information contains only application identity, timezone and existing health/readiness states.
 
 ### Standalone Tasks, Daily Operations Slice 2
 

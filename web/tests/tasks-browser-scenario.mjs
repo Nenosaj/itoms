@@ -73,19 +73,10 @@ export async function taskBrowserWorkflow(browser, origin, password) {
       release();
     }
     await author.getByText("No tasks match these filters.").waitFor();
-    await author.getByRole("link", { name: "New task", exact: true }).click();
-    await heading(author, "New task").waitFor();
-    assert.equal(
-      await label(author, "Title").evaluate((element) =>
-        element.checkValidity(),
-      ),
-      false,
-    );
-    await label(author, "Title").fill(title);
-    const disclosure = author
-      .locator("summary")
-      .filter({ hasText: "Account security" });
-    await disclosure.click();
+    await author
+      .getByRole("link", { name: "Account security", exact: true })
+      .click();
+    await button(author, "User Administration").click();
     const provisioning = author
       .locator("form")
       .filter({ has: heading(author, "Create local account") });
@@ -101,12 +92,21 @@ export async function taskBrowserWorkflow(browser, origin, password) {
       .getByLabel("Role", { exact: true })
       .selectOption("operator");
     await submit(author, "Create account", "POST", "/api/auth/users", 201);
+    await tasksLink(author).click();
+    await author.getByRole("link", { name: "New task", exact: true }).click();
+    await heading(author, "New task").waitFor();
+    assert.equal(
+      await label(author, "Title").evaluate((element) =>
+        element.checkValidity(),
+      ),
+      false,
+    );
+    await label(author, "Title").fill(title);
     await author
       .getByRole("checkbox", { name: "browser-task-provisioned", exact: true })
       .waitFor();
     assert.equal(await label(author, "Title").inputValue(), title);
     const assigneeIds = await taskFormIdentifiers(author);
-    await disclosure.click();
     await label(author, "Description").fill("Synthetic manual verification");
     await label(author, "Priority").selectOption("urgent");
     await label(author, "Deadline (optional)").fill("2000-02-29");

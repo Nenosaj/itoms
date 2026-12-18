@@ -43,20 +43,25 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
         dummy_hash: String::new(),
     }));
     let (actor, auth) = fixture(&owner, "task-upgrade-admin").await;
-    let (status, before) = json_call(
-        &app,
-        "POST",
-        "/api/tickets",
-        &auth,
-        json!({
-            "quick":false, "title":"Existing synthetic ticket", "description":"Retain this record",
-            "kind":"incident", "requester":"Synthetic Requester", "department":"Lab",
-            "category":"Network", "impact":1, "urgency":2, "assignee_ids":[actor],
-        }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED);
-    let ticket_path = format!("/api/tickets/{}", before["id"]);
+    // The current API expects the latest account schema. Seed the legacy data
+    // using the version-four table layout, then read through the upgraded API.
+    let ticket_id: i64 = sqlx::query_scalar(
+        "INSERT INTO tickets(created_by,quick,title,description,kind,requester,department,category,impact,urgency,status)
+         VALUES($1,false,'Existing synthetic ticket','Retain this record','incident','Synthetic Requester','Lab','Network',1,2,'open')
+         RETURNING id",
+    ).bind(actor).fetch_one(&owner).await.unwrap();
+    sqlx::query("INSERT INTO ticket_assignments(ticket_id,user_id,slot) VALUES($1,$2,1)")
+        .bind(ticket_id)
+        .bind(actor)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let before: Value = sqlx::query_scalar("SELECT to_jsonb(t) FROM ticket_display t WHERE id=$1")
+        .bind(ticket_id)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    let ticket_path = format!("/api/tickets/{ticket_id}");
     {
         let mut conn = owner.acquire().await.unwrap();
         let slice_one = migrator
@@ -149,15 +154,21 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
             .unwrap();
         conn.apply(projects).await.unwrap();
     }
-    let (status, project) = json_call(
-        &app,
-        "POST",
-        "/api/projects",
-        &auth,
-        json!({"title":"Published baseline project","priority":"medium","assignee_ids":[actor]}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED);
+    let project_id: i64 = sqlx::query_scalar(
+        "INSERT INTO projects(title,priority,created_by) VALUES('Published baseline project','medium',$1) RETURNING id",
+    ).bind(actor).fetch_one(&owner).await.unwrap();
+    sqlx::query("INSERT INTO project_assignments(project_id,user_id,slot) VALUES($1,$2,1)")
+        .bind(project_id)
+        .bind(actor)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let project_before: Value =
+        sqlx::query_scalar("SELECT to_jsonb(p) FROM project_display p WHERE id=$1")
+            .bind(project_id)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
     {
         let mut conn = owner.acquire().await.unwrap();
         conn.apply(migrator.iter().find(|m| m.version == 8).unwrap())
@@ -203,7 +214,48 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
         .execute(&owner)
         .await
         .unwrap();
+    {
+        let mut conn = owner.acquire().await.unwrap();
+        conn.apply(migrator.iter().find(|m| m.version == 10).unwrap())
+            .await
+            .unwrap();
+    }
+    let schedule_id: i64 = sqlx::query_scalar(
+        "WITH template AS (
+            INSERT INTO maintenance_templates(title,category,checklist,priority)
+            VALUES('Legacy routine','Synthetic','[]','low') RETURNING id
+         )
+         INSERT INTO maintenance_schedules(template_id,created_by,start_date,frequency,lead_days,next_date,status)
+         SELECT id,$1,'2026-01-01','monthly',0,'2026-01-01','paused' FROM template RETURNING id",
+    ).bind(actor).fetch_one(&owner).await.unwrap();
+    let maintenance_before: Value =
+        sqlx::query_scalar("SELECT to_jsonb(s) FROM maintenance_schedule_display s WHERE id=$1")
+            .bind(schedule_id)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    let audit_id: i64 = sqlx::query_scalar(
+        "INSERT INTO auth_audit(event,actor_id,maintenance_schedule_id) VALUES('maintenance_schedule_created',$1,$2) RETURNING id",
+    ).bind(actor).bind(schedule_id).fetch_one(&owner).await.unwrap();
     migrator.run(&owner).await.unwrap();
+    let maintenance_after: Value =
+        sqlx::query_scalar("SELECT to_jsonb(s) FROM maintenance_schedule_display s WHERE id=$1")
+            .bind(schedule_id)
+            .fetch_one(&runtime)
+            .await
+            .unwrap();
+    assert_eq!(maintenance_after, maintenance_before);
+    let (status, event) = json_call(
+        &app,
+        "GET",
+        &format!("/api/activity/{audit_id}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(event["record_id"], schedule_id);
+    assert_eq!(event["module"], "maintenance");
     let (status, risk_detail) = json_call(
         &app,
         "GET",
@@ -260,21 +312,23 @@ async fn task_and_project_migrations_preserve_existing_tasks_tickets_and_relatio
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(service_history["items"][0]["event"], "created");
-    assert_eq!(
-        json_call(
-            &app,
-            "GET",
-            &format!("/api/projects/{}", project["id"]),
-            &auth,
-            Value::Null
-        )
-        .await,
-        (StatusCode::OK, project)
-    );
-    assert_eq!(
-        json_call(&app, "GET", &ticket_path, &auth, Value::Null).await,
-        (StatusCode::OK, before)
-    );
+    let (status, project_after) = json_call(
+        &app,
+        "GET",
+        &format!("/api/projects/{project_id}"),
+        &auth,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (key, value) in project_before.as_object().unwrap() {
+        assert_eq!(&project_after[key], value);
+    }
+    let (status, mut ticket) = json_call(&app, "GET", &ticket_path, &auth, Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    ticket.as_object_mut().unwrap().remove("activity");
+    ticket.as_object_mut().unwrap().remove("attachments");
+    assert_eq!(ticket, before);
     let (status, old_detail) = json_call(
         &app,
         "GET",
