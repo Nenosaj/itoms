@@ -15,6 +15,8 @@ mod operations_tests;
 #[path = "../projects/integration.rs"]
 mod project_tests;
 #[cfg(test)]
+mod reports_tests;
+#[cfg(test)]
 mod resources_tests;
 #[cfg(test)]
 #[path = "../service/integration.rs"]
@@ -162,6 +164,7 @@ fn routes(auth: Arc<Auth>) -> Router {
         .merge(crate::projects::routes())
         .merge(crate::calendar::routes())
         .merge(crate::operations::routes())
+        .merge(crate::reports::routes())
         .merge(crate::service::routes())
         .merge(crate::resources::routes())
         .merge(settings::routes())

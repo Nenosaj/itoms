@@ -7,6 +7,7 @@ import { check } from "./probes";
 import MaintenanceView from "./maintenance/MaintenanceView.vue";
 import OperationsView from "./operations/OperationsView.vue";
 import ProjectsView from "./projects/ProjectsView.vue";
+import ReportsView from "./reports/ReportsView.vue";
 import ServiceView from "./service/ServiceView.vue";
 import { caption, type Module as RecordModule } from "./service/api";
 import TasksView from "./tasks/TasksView.vue";
@@ -21,7 +22,11 @@ import type { LinkKind } from "./resources/api";
 const accountRevision = ref(0);
 const groups = {
   Resources: { knowledge: "Knowledge Base", applications: "Application Hub" },
-  Administration: { activity: "Activity Logs", settings: "Settings" },
+  Administration: {
+    reports: "Reports & Analytics",
+    activity: "Activity Logs",
+    settings: "Settings",
+  },
 };
 
 const checking = ref(true);
@@ -68,7 +73,7 @@ const serviceRoute = computed(() =>
 );
 const resourceModule = computed(
   () =>
-    /^#(knowledge|applications|activity|settings)(?:\/|$)/.exec(
+    /^#(knowledge|applications|activity|settings|reports)(?:\/|$)/.exec(
       locationHash.value,
     )?.[1],
 );
@@ -260,12 +265,6 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
                   >
                 </li>
               </ul>
-              <p
-                v-if="group === 'Administration'"
-                class="px-3 py-2 text-slate-400"
-              >
-                Reports &amp; Analytics · Planned
-              </p>
             </section>
           </div>
         </nav>
@@ -316,6 +315,7 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
           v-else-if="resourceModule === 'applications'"
           :route="resourceRoute"
         />
+        <ReportsView v-else-if="resourceModule === 'reports'" />
         <ActivityView
           v-else-if="resourceModule === 'activity'"
           :route="resourceRoute"

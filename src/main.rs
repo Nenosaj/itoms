@@ -4,6 +4,7 @@ mod health;
 mod maintenance;
 mod operations;
 mod projects;
+mod reports;
 mod resources;
 mod service;
 mod tasks;

@@ -1,5 +1,35 @@
 # Project status
 
+## Reports and Analytics V1
+
+Implemented against `4c3cc2227649cdad8f18b48742f954b200595919`. Reports provide department and individual scopes, six Manila reporting periods, current workload, historical outcomes and contributions, operational trends, source drilldowns and PDF, DOCX, XLSX and CSV exports. The authenticated report and export endpoints use the same statement snapshot calculation. The [report definitions](REPORTING.md) document record and actor deduplication, unavailable historical state, maintenance compliance and export limits.
+
+Migration `0012` adds indexes on existing event history. It passed on fresh and populated disposable PostgreSQL. The export uses Krilla and zip. The PDF glyph coverage check uses skrifa, already in Krilla's dependency tree, and output uses an OFL-licensed Noto Sans CJK JP font.
+
+The non-browser regression passed **61 backend and 7 frontend tests, zero failures**. One existing browser-backed Rust test was filtered. Independent readers parsed all four export formats and verified report summary values, multilingual text and spreadsheet formula protection. Formatting, strict Clippy, frontend lint, type checking, OpenAPI validation and both builds passed.
+
+### Independent acceptance, 2026-12-18
+
+**Passed independent acceptance.** Corrected silent PDF glyph loss and multiline title pagination, report filter and page restoration on drilldown return, and page-level work in the report query. Unsupported glyphs use readable Unicode code points in PDF. DOCX, XLSX and CSV retain the original Unicode.
+
+The final regression passed **63 unique backend and 7 unique frontend tests with zero failures**. The existing `ticket_browser_live` Rust case was filtered. Targeted Chrome DevTools checks covered the Reports workflows and real source ticket drilldown. Formatting, strict Clippy, frontend lint, type checking, OpenAPI validation, both builds and diff hygiene passed. Independent synthetic expectations verified all eight categories and six periods, including a department fixture with nine unique outcomes across 19 historical events, actor attribution, deduplication, current-state separation, stable pagination and export truncation at 500 detail rows with summaries over the full dataset.
+
+Two synthetic staff sessions verified reporting controls, individual and joint work, trend values, linked-record navigation and return, empty results, date rejection focus and keyboard entry. Reports fit at 375, 768 and 1440 px in light and dark. All four actual Chrome downloads parsed independently and agreed on the applied scope, week, filters, one department outcome and five detail rows. Each successful export also produced its format-specific audit event. Independent readers passed the empty, individual and multiline export fixtures.
+
+The private persistent-development backup restored successfully in a disposable database. Migration `0012` was rehearsed and applied through SQLx. All **39 existing relation fingerprints** matched after restoration, rehearsal and application. Migration checksums, all six reporting index definitions, validated constraints and runtime privileges passed. The [manual review app](http://127.0.0.1:5176/#reports) returned HTTP 200 for health and readiness. Existing review settings and environments were preserved.
+
+OSV checked 259 locked registry packages. No advisory matched Krilla or zip. The added RustSec findings are maintenance notices for Krilla's text dependencies, with existing baseline advisories unchanged. Font metadata matches the bundled Noto Sans CJK JP v2.004 OFL license. Browser artifacts, synthetic credentials and the private backup stay outside source control.
+
+### Formal acceptance and V1 functional completion, 2026-12-18
+
+**Reports and Analytics V1 is formally accepted, its phase is complete, and all sixteen ITOMS V1 functional modules are complete.** Independent verification and manual usability review covered all eight report categories and six reporting periods, contributor attribution, department deduplication, historical versus current workload, and the four export formats. The checkpoint against `4c3cc2227649cdad8f18b48742f954b200595919` reused **63 unique backend tests and 7 unique frontend tests with zero failures**. The existing `ticket_browser_live` case was filtered. Targeted authenticated Chrome verification covered Reports and source drilldown at 375, 768 and 1440 px in light and dark.
+
+All four actual downloads were parsed independently. Exports disclose the 500-detail-row limit and retain complete summary totals. Migration `0012` passed verified backup restoration, rehearsal and application, with all 39 existing relation fingerprints matching. All six reporting indexes, migration checksums, constraints and runtime privileges were verified. Dependency security and license review and bundled font licensing were completed.
+
+Functional completion is a development acceptance milestone. **Production readiness is pending.** Outstanding work includes confirming the production host and isolated deployment configuration, internal HTTPS and related DNS, CA and firewall arrangements, runtime secrets and MFA key custody, protected backup storage and production restore verification, attachment storage, retention and malware screening, and production deployment authorization and smoke checks.
+
+Historical workload reconstruction remains unavailable. Unsupported PDF characters appear as explicit Unicode code points. The Krilla text dependencies retain their documented maintenance notices. Browser verification covered Chrome only. Legacy audit events link to source history where available, and the audit stream carries no request identifiers.
+
 ## Knowledge and Administration V1
 
 Implemented against `fcbd01c4278ab985a185ae98cc87cf22d9b43ec9`. Knowledge Base supports staff-authored Markdown articles with read-only revision history, restoration, secure attachments and links to operational records. Application Hub provides searchable, ordered shortcuts with audited updates and archive controls. Activity Logs let staff find operational events and reserve security and account administration events for administrators. Settings reuse Foundation B password, authenticator, recovery and provisioning flows and add display names, other-session revocation, account activation controls and browser-local theme preferences.

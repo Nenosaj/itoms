@@ -16,13 +16,13 @@ Confirmed scope: comprehensive, phased internal ITOMS for two equal IT operators
 | Risks | Separate linked risks; likelihood × impact 1–5, initial/residual risk, treatment, owners, review dates |
 | Knowledge Base | Searchable SOPs, troubleshooting, known issues, revisions and references to authoritative docs |
 | Application Hub | Configurable names, descriptions, icons, categories and URLs opening new tabs |
-| Reports & Analytics | Individual and department, daily/weekly/monthly/quarterly/annual/custom; contribution tracking and exports |
+| Reports & Analytics | Department and individual analytics, Manila reporting periods, explicit contribution history, and PDF, DOCX, XLSX and CSV exports |
 | Activity Logs | Read-only operational audit and authorized security events, with date, actor, module and action filters |
 | Settings | Account security, staff administration, theme preference and safe system information |
 
 Ticket states: Open, In Progress, Pending, Resolved, Closed, Reopened, Cancelled. Quick priority defaults P4; standard uses impact/urgency matrix (high/medium/low rows and columns: P1/P2/P3; P2/P3/P4; P3/P4/P4). Overrides require reason/history. Pending reason and resolution notes required as applicable. Cancelled tickets do not count as resolved.
 
-Assignments may be individual or joint. Attribute actual contributions, not assignment alone. Department totals count each eligible outcome once; do not blindly sum linked module metrics. Exact eligibility and report templates pending.
+Assignments may be individual or joint. Attribute actual contributions using recorded work. Department totals count each eligible module record once. See [report calculation and export rules](REPORTING.md).
 
 ### Knowledge and Administration V1
 

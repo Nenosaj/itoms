@@ -1753,6 +1753,94 @@ paths:
       responses:
         '200': { description: "Application name, version and Asia/Manila operating timezone; health and readiness are separate probes" }
         '401': { description: Verified staff session required }
+  /api/reports:
+    get:
+      summary: Calculate the selected report for verified staff
+      description: Returns current snapshots and historical measures separately. Date ranges use inclusive Asia/Manila dates and span at most 366 days.
+      parameters:
+        - { $ref: '#/components/parameters/ReportCategory' }
+        - { $ref: '#/components/parameters/ReportPeriod' }
+        - { $ref: '#/components/parameters/ReportAnchor' }
+        - { $ref: '#/components/parameters/ReportFrom' }
+        - { $ref: '#/components/parameters/ReportTo' }
+        - { $ref: '#/components/parameters/ReportPerson' }
+        - { $ref: '#/components/parameters/ReportModule' }
+        - { $ref: '#/components/parameters/ReportStatus' }
+        - { $ref: '#/components/parameters/ReportPriority' }
+        - { $ref: '#/components/parameters/ReportRecordCategory' }
+        - { $ref: '#/components/parameters/ReportAssignment' }
+        - { $ref: '#/components/parameters/ReportAssignee' }
+        - { $ref: '#/components/parameters/ReportDetail' }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 400, default: 1 }
+      responses:
+        '200':
+          description: Report snapshot with up to 25 detailed rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationalReport' }
+        '400': { description: Invalid reporting filters or dates }
+        '401': { description: Verified staff session required }
+        '503': { description: Reporting query timed out }
+  /api/reports/staff:
+    get:
+      summary: List permitted reporting subjects for verified staff
+      responses:
+        '200':
+          description: Up to 250 staff IDs and usernames, with active accounts first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, username]
+                  properties:
+                    id: { type: integer, format: int64 }
+                    username: { type: string }
+        '401': { description: Verified staff session required }
+  /api/reports/export/{format}:
+    post:
+      summary: Generate and audit an export of the filtered report
+      description: Recalculates the same report at generation time. The export carries complete summary counts and up to 500 detail rows.
+      parameters:
+        - name: format
+          in: path
+          required: true
+          schema: { type: string, enum: [pdf, docx, xlsx, csv] }
+        - { $ref: '#/components/parameters/ReportCategory' }
+        - { $ref: '#/components/parameters/ReportPeriod' }
+        - { $ref: '#/components/parameters/ReportAnchor' }
+        - { $ref: '#/components/parameters/ReportFrom' }
+        - { $ref: '#/components/parameters/ReportTo' }
+        - { $ref: '#/components/parameters/ReportPerson' }
+        - { $ref: '#/components/parameters/ReportModule' }
+        - { $ref: '#/components/parameters/ReportStatus' }
+        - { $ref: '#/components/parameters/ReportPriority' }
+        - { $ref: '#/components/parameters/ReportRecordCategory' }
+        - { $ref: '#/components/parameters/ReportAssignment' }
+        - { $ref: '#/components/parameters/ReportAssignee' }
+        - { $ref: '#/components/parameters/ReportDetail' }
+      responses:
+        '200':
+          description: Attachment with the selected format
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            text/csv:
+              schema: { type: string, format: binary }
+        '400': { description: Invalid reporting filters or dates }
+        '401': { description: Verified staff session required }
+        '403': { description: Trusted browser origin required }
+        '503': { description: Export concurrency limit reached or query timed out }
 components:
   responses:
     ServiceDetail:
@@ -1766,6 +1854,58 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/OperationsSnapshot' }
   parameters:
+    ReportCategory:
+      name: report
+      in: query
+      schema: { type: string, enum: [department, individual, service, work, governance, maintenance, workload, trends], default: department }
+    ReportPeriod:
+      name: period
+      in: query
+      schema: { type: string, enum: [daily, weekly, monthly, quarterly, annual, custom], default: monthly }
+    ReportAnchor:
+      name: anchor
+      in: query
+      schema: { type: string, format: date }
+    ReportFrom:
+      name: from
+      in: query
+      schema: { type: string, format: date }
+    ReportTo:
+      name: to
+      in: query
+      schema: { type: string, format: date }
+    ReportPerson:
+      name: person
+      in: query
+      schema: { type: integer, format: int64, minimum: 1 }
+    ReportModule:
+      name: module
+      in: query
+      schema: { type: string, enum: [tickets, problems, changes, tasks, projects, findings, risks, maintenance, knowledge] }
+    ReportStatus:
+      name: status
+      in: query
+      schema: { type: string, maxLength: 32 }
+    ReportPriority:
+      name: priority
+      in: query
+      schema: { type: string, enum: [p1, p2, p3, p4, low, medium, high, urgent, critical] }
+    ReportRecordCategory:
+      name: category
+      in: query
+      schema: { type: string, maxLength: 80 }
+    ReportAssignment:
+      name: assignment
+      in: query
+      schema: { type: string, enum: [all, assigned, unassigned, joint], default: all }
+    ReportAssignee:
+      name: assignee
+      in: query
+      schema: { type: integer, format: int64, minimum: 1 }
+    ReportDetail:
+      name: detail
+      in: query
+      schema: { type: string, enum: [history, current], default: history }
     ServiceId:
       name: id
       in: path
@@ -1803,6 +1943,106 @@ components:
               username: { type: string }
               password: { type: string, format: password }
   schemas:
+    OperationalReport:
+      type: object
+      required: [title, from, to, period, time_zone, as_of, generated_manila, metadata, metrics, definitions, items, page, more, total]
+      properties:
+        title: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        period: { type: string }
+        time_zone: { type: string, enum: [Asia/Manila] }
+        as_of: { type: string, format: date-time }
+        generated_manila: { type: string }
+        grain: { type: string, enum: [day, week, month] }
+        person: { type: string, nullable: true }
+        metadata:
+          type: array
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: { type: string }
+        metrics:
+          type: array
+          items:
+            type: object
+            required: [group, label, value]
+            properties:
+              group: { type: string }
+              label: { type: string }
+              value: { type: string }
+        definitions:
+          type: array
+          items: { type: string }
+        history_totals:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        activity_totals:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        trend:
+          type: array
+          items:
+            type: object
+            required: [date, outcomes, events]
+            properties:
+              date: { type: string, format: date }
+              outcomes: { type: integer, format: int64 }
+              events: { type: integer, format: int64 }
+        status_distribution:
+          type: array
+          items: { $ref: '#/components/schemas/ReportDistribution' }
+        priority_distribution:
+          type: array
+          items: { $ref: '#/components/schemas/ReportDistribution' }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ReportRow' }
+        total: { type: integer, format: int64 }
+        page: { type: integer, minimum: 1 }
+        more: { type: boolean }
+    ReportDistribution:
+      type: object
+      required: [kind, value, total]
+      properties:
+        kind: { type: string }
+        value: { type: string }
+        total: { type: integer, format: int64 }
+    ReportRow:
+      type: object
+      required: [kind, id, reference, title, source, status, links]
+      properties:
+        kind: { type: string }
+        id: { type: integer, format: int64 }
+        reference: { type: string }
+        title: { type: string }
+        module: { type: string }
+        source: { type: string, enum: [current, history, forecast] }
+        status: { type: string }
+        priority: { type: string, nullable: true }
+        category: { type: string, nullable: true }
+        actor: { type: string, nullable: true }
+        action: { type: string, nullable: true }
+        at: { type: string, format: date-time, nullable: true }
+        at_manila: { type: string, nullable: true }
+        deadline: { type: string, format: date, nullable: true }
+        review_day: { type: string, format: date, nullable: true }
+        scheduled_day: { type: string, format: date, nullable: true }
+        blocked: { type: boolean }
+        overdue: { type: boolean }
+        project_id: { type: integer, format: int64, nullable: true }
+        parent_id: { type: integer, format: int64, nullable: true }
+        schedule_id: { type: integer, format: int64, nullable: true }
+        links:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [kind, id]
+            properties:
+              kind: { type: string }
+              id: { type: integer, format: int64 }
     CurrentVersion:
       type: object
       required: [version]
