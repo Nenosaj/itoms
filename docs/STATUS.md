@@ -1,5 +1,27 @@
 # Project status
 
+## Independent production packaging acceptance, 2026-12-18
+
+Production packaging passed independent acceptance against functional baseline `8928b8f39787e7649d0ce07b8a188d72fe25bab9`. Applied seven Debian runtime package upgrades and switched PostgreSQL 17.12 to the Alpine 3.25 official image, including the backup user's UID. Trivy reported zero critical, 48 high and zero secret findings for the app. The database scan reported one critical, 33 high and zero secret findings. The libxml2 critical was cleared. The remaining critical report concerns Go TLS resumption in the `gosu` user-switch helper, which does not serve TLS. See the [production runbook](PRODUCTION.md) for exposure and residual dispositions.
+
+The consolidated regression passed **64 Rust tests and 7 frontend tests, zero failures**. One older Vite-backed Rust browser test was filtered. Rust and frontend formatting, strict Clippy, lint, type checking, OpenAPI validation, Windows GNU build, frontend build and the Linux release image build passed. OSV reported eight records across 261 locked Rust packages, including aliases and inactive dependencies. The npm production audit reported zero vulnerabilities.
+
+Independent disposable checks covered trusted proxy enforcement, same-origin serving, role and secret separation, MFA and origin handling. Targeted isolated HTTPS Chrome passed authentication, reflow and keyboard focus, ticket creation, attachment integrity, CSV download and server-side session revocation. Three distinct maintenance occurrences caught up without duplication. Encrypted backup and verification took 2 seconds. Database restoration took 1 second, and provisioning through restored MFA and integrity checks took 19 seconds. Backup failure and corruption checks passed. Deployment still requires the infrastructure, custody, retention, alerting, reboot and representative recovery gates in the runbook.
+
+## Production packaging implementation, 2026-12-18
+
+Implemented against `8928b8f39787e7649d0ce07b8a188d72fe25bab9`. The 16 accepted functional modules retain their schema through migration `0012`. The production package adds validated runtime configuration, a digest-pinned same-origin Vue/Axum image, trusted proxy enforcement, protected secret files, bounded logging, graceful termination, and isolated Compose services with separate owner, runtime and backup identities. See [the production runbook](PRODUCTION.md).
+
+The affected regression run passed **64 backend tests and 7 frontend tests, zero failures**. The existing live Chrome case was filtered for independent acceptance. Formatting, strict Clippy, lint, type checking, OpenAPI validation, Windows GNU build and Linux release image build passed. The final proxy validation change passed the targeted config test and isolated HTTPS smoke. The final local rehearsal image index is `sha256:46c7a88d34be4f866f610ef876511c703818f9a40ed42395dfc27c219e97d6a2`.
+
+The final pairing with PostgreSQL 17.12 Trixie passed fresh initialization, migration checks, least-privilege grants, same-origin assets and API, invalid configuration and cross-origin rejection, MFA and session revocation, attachment round trip, four report exports and audit checks. The application exited cleanly on stop, recovered on restart and caught up three distinct maintenance occurrences without duplication. Both the app and DB had no host ports. Only the disposable HTTPS proxy used a loopback port.
+
+An encrypted synthetic backup and verified copy to a second local directory took 1 second. A populated restore took 1 second, and the measured sequence through database provisioning, migration and grant verification, six integrity comparisons, restored app readiness and corruption checks took 18 seconds. Migration checksums and the compared account, audit, Ticket, attachment and maintenance records matched. Production backup storage, Windows scheduling and reboot recovery, the 24-hour RPO and two-hour RTO remain unverified.
+
+Trivy found no critical findings or secret matches in the app image and reported 57 high Debian package findings. The pinned DB image reported two critical findings, with exposure notes and the unused upstream test key documented in the runbook. OSV checked 261 locked Rust packages, and the npm production dependency audit reported no vulnerabilities. Independent authenticated browser acceptance, residual image risk disposition, infrastructure authorization for Caddy/DNS/firewall/client trust, production secret custody, approved backup destination and representative recovery rehearsal remain launch gates.
+
+The task used synthetic credentials and disposable resources. Production and existing development databases and TMG infrastructure were left unchanged.
+
 ## Reports and Analytics V1
 
 Implemented against `4c3cc2227649cdad8f18b48742f954b200595919`. Reports provide department and individual scopes, six Manila reporting periods, current workload, historical outcomes and contributions, operational trends, source drilldowns and PDF, DOCX, XLSX and CSV exports. The authenticated report and export endpoints use the same statement snapshot calculation. The [report definitions](REPORTING.md) document record and actor deduplication, unavailable historical state, maintenance compliance and export limits.

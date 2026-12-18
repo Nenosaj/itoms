@@ -34,14 +34,14 @@ mod ticket_tests;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
-    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
-use std::{env, sync::Arc};
+use std::sync::Arc;
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -117,32 +117,12 @@ pub(crate) struct Auth {
     dummy_hash: String,
 }
 
-pub async fn router(pool: PgPool) -> Result<Router> {
-    let origin = env::var("ITOMS_AUTH_ORIGIN").map_err(|_| Error::Invalid)?;
-    let uri: Uri = origin.parse().map_err(|_| Error::Invalid)?;
-    let secure = uri.scheme_str() == Some("https");
-    if !secure && origin != "http://127.0.0.1:5173" {
-        return Err(Error::Invalid);
-    }
-    let authority = uri.authority().ok_or(Error::Invalid)?;
-    if !uri.path().eq("/")
-        || uri.query().is_some()
-        || authority.as_str().contains('@')
-        || origin != format!("{}://{authority}", uri.scheme_str().ok_or(Error::Invalid)?)
-    {
-        return Err(Error::Invalid);
-    }
-    let mut key = [0; 32];
-    hex::decode_to_slice(
-        env::var("ITOMS_AUTH_KEY").map_err(|_| Error::Invalid)?,
-        &mut key,
-    )
-    .map_err(|_| Error::Invalid)?;
+pub(crate) async fn router(pool: PgPool, config: &crate::config::WebConfig) -> Result<Router> {
     let auth = Arc::new(Auth {
         pool,
-        key,
-        origin,
-        secure,
+        key: config.key,
+        origin: config.origin.clone(),
+        secure: config.secure,
         dummy_hash: crypto::hash(hex::encode(crypto::random::<32>())).await?,
     });
     Ok(routes(auth))

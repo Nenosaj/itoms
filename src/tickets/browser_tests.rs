@@ -26,7 +26,7 @@ async fn ticket_browser_live() {
         let app = routes(Arc::new(Auth {
             pool: db.runtime.clone(), key: crypto::random::<32>(), origin,
             secure: false, dummy_hash: crypto::hash(hex::encode(crypto::random::<32>())).await.unwrap(),
-        })).merge(crate::health::router(db.runtime.clone()));
+        })).merge(crate::health::router(db.runtime.clone(), false));
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let result = tokio::task::spawn_blocking(move || {
             let mut command = Command::new("node");

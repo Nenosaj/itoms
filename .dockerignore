@@ -1,0 +1,17 @@
+**
+!Cargo.toml
+!Cargo.lock
+!migrations/
+!migrations/**
+!src/
+!src/**
+!web/
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig*.json
+!web/vite.config.ts
+!web/public/
+!web/public/**
+!web/src/
+!web/src/**
