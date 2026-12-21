@@ -1,5 +1,17 @@
 # Project status
 
+## Restricted internal evaluation preparation, 2026-12-21
+
+The evaluation scope now uses a fresh database and two authorized clients. Backup integration, automated schedules, retention, alerts, off-host restoration, host restart and recovery verification, and RPO/RTO measurements are deferred to operational readiness. The accepted backup and portable Compose tooling remains available. Routine operational data is outside the evaluation scope.
+
+Created the approved, empty proxy bridge after a local overlap check. The patched Caddy 2.11.9 candidate matched 132 existing module IDs, validated the combined configuration offline and preserved the existing Vaultwarden listener configuration. Trivy reduced the proxy scan from 24 high findings to one high finding, with zero critical findings or secret matches. The remaining finding is in legacy JOSE parsing, with no untrusted JWK input configured on the reviewed routes. The existing Vaultwarden HTTPS health endpoint returned 200. The host is behind the current Windows security update, so the evaluation remains on hold. A supported and current host, confirmed maintenance window, restricted network path and both clients' trust and MFA checks remain required. No production database, credentials or ingress were created.
+
+## Infrastructure integration preflight, 2026-12-21
+
+Read-only preflight against accepted packaging `42bd2c15c447fd6db1c618c1589c2511dafda55d` confirmed a historical Docker Desktop listener bind failure on the existing proxy. The proxy is running. The proposed recovery procedure waits for the configured LAN address and Docker, then verifies the existing listener before any targeted restart. The internal route, two-client network scope and trust, approved off-host destination, custody, and deployment and recovery windows remain subject to infrastructure owner approval. No infrastructure was changed.
+
+Refreshed Trivy scans found 50 high and zero critical findings in the accepted app image, 33 high and one critical in PostgreSQL, and 24 high and zero critical in the existing proxy. None reported secret matches. The database critical is in the local `gosu` user-switch path. Review a patched proxy image before enabling the new listener. Confirm Windows security update coverage, both client paths, off-host backup permissions, and representative reboot and restoration before operational handover. Private endpoint and change details are recorded locally.
+
 ## Independent production packaging acceptance, 2026-12-18
 
 Production packaging passed independent acceptance against functional baseline `8928b8f39787e7649d0ce07b8a188d72fe25bab9`. Applied seven Debian runtime package upgrades and switched PostgreSQL 17.12 to the Alpine 3.25 official image, including the backup user's UID. Trivy reported zero critical, 48 high and zero secret findings for the app. The database scan reported one critical, 33 high and zero secret findings. The libxml2 critical was cleared. The remaining critical report concerns Go TLS resumption in the `gosu` user-switch helper, which does not serve TLS. See the [production runbook](PRODUCTION.md) for exposure and residual dispositions.
