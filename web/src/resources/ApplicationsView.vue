@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { json, message, request, type Page } from "./api";
 import PageControls from "./PageControls.vue";
+import UiIcon from "../components/ui/UiIcon.vue";
 import { safeHref } from "./markdown";
 
 const props = defineProps<{ route: string }>();
@@ -14,6 +15,14 @@ const icons = {
   monitor: ["▣", "Workstation"],
 } as const;
 type Icon = keyof typeof icons;
+const symbols = {
+  globe: "globe",
+  server: "server",
+  folder: "projects",
+  book: "knowledge",
+  shield: "risks",
+  monitor: "monitor",
+} as const;
 const defaults = () => ({
   name: "",
   description: "",
@@ -174,7 +183,7 @@ async function save() {
       <section
         v-for="group in loading ? [] : grouped"
         :key="group.category"
-        class="space-y-2"
+        class="workspace-section space-y-3"
       >
         <h2 class="wrap-anywhere text-lg font-semibold">
           {{ group.category }}
@@ -183,14 +192,14 @@ async function save() {
           <li
             v-for="entry in group.entries"
             :key="entry.id"
-            class="task-panel min-w-0"
+            class="border-line hover:bg-subtle min-w-0 rounded-lg border p-4"
           >
             <div class="flex items-start gap-3">
               <span
                 aria-hidden="true"
-                class="bg-background border-line grid size-9 shrink-0 place-items-center rounded-md border text-lg"
-                >{{ icons[entry.icon][0] }}</span
-              >
+                class="bg-subtle text-accent grid size-9 shrink-0 place-items-center rounded-md"
+                ><UiIcon :name="symbols[entry.icon]"
+              /></span>
               <div class="min-w-0 space-y-2">
                 <h3 class="wrap-anywhere font-semibold">
                   <a

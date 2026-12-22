@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageHeader from "../components/ui/PageHeader.vue";
+import UiIcon from "../components/ui/UiIcon.vue";
+import ProjectProgress from "./ProjectProgress.vue";
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import LinkedServiceRecords from "../service/LinkedServiceRecords.vue";
@@ -223,63 +226,84 @@ async function save(fields: object) {
 </script>
 
 <template>
-  <div class="tasks mx-auto max-w-6xl space-y-5">
-    <header class="flex flex-wrap items-end justify-between gap-3">
+  <div class="tasks pilot-page">
+    <PageHeader>
       <div class="min-w-0">
         <a
           v-if="!isList"
-          class="task-link wrap-anywhere"
+          class="ui-link wrap-anywhere"
           :href="isMilestone ? '#projects/' + projectId : '#projects'"
           >{{ isMilestone ? (project?.title ?? "Project") : "Projects" }}</a
         >
-        <h1
-          ref="heading"
-          tabindex="-1"
-          class="text-2xl font-semibold wrap-anywhere"
-        >
-          {{
-            newProject
-              ? "New project"
-              : newMilestone
-                ? "New milestone"
-                : (selected?.title ?? "Projects")
-          }}
-        </h1>
+        <div class="flex items-center gap-3">
+          <span class="workspace-module-icon"><UiIcon name="projects" /></span>
+          <h1
+            ref="heading"
+            tabindex="-1"
+            class="text-2xl font-semibold wrap-anywhere"
+          >
+            {{
+              newProject
+                ? "New project"
+                : newMilestone
+                  ? "New milestone"
+                  : (selected?.title ?? "Projects")
+            }}
+          </h1>
+        </div>
         <p v-if="project && !isMilestone" class="text-muted">
           {{ project.reference }}
         </p>
       </div>
-      <a v-if="isList" class="task-primary" href="#projects/new">New project</a>
-      <button
-        v-else-if="
-          !loading &&
-          !editing &&
-          !newMilestone &&
-          selected?.allowed_statuses.length
+      <template
+        v-if="
+          isList ||
+          (!loading &&
+            !editing &&
+            !newMilestone &&
+            selected?.allowed_statuses.length)
         "
-        type="button"
-        class="task-secondary"
-        @click="editing = true"
+        #actions
       >
-        {{
-          selected.status === "completed"
-            ? isMilestone
-              ? "Reopen milestone"
-              : "Reopen project"
-            : isMilestone
-              ? "Edit milestone"
-              : "Edit project"
-        }}
-      </button>
-    </header>
-    <p v-if="loading" role="status">Loading projects…</p>
+        <a
+          v-if="isList"
+          class="ui-button ui-button-primary"
+          href="#projects/new"
+          ><UiIcon name="plus" />New project</a
+        >
+        <button
+          v-else-if="
+            !loading &&
+            !editing &&
+            !newMilestone &&
+            selected?.allowed_statuses.length
+          "
+          type="button"
+          class="ui-button ui-button-secondary"
+          @click="editing = true"
+        >
+          {{
+            selected.status === "completed"
+              ? isMilestone
+                ? "Reopen milestone"
+                : "Reopen project"
+              : isMilestone
+                ? "Edit milestone"
+                : "Edit project"
+          }}
+        </button>
+      </template>
+    </PageHeader>
+    <p v-if="loading" role="status" class="workspace-message">
+      <UiIcon name="clock" />Loading projects…
+    </p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <div v-if="error" class="task-panel" role="alert">
+    <div v-if="error" class="workspace-message workspace-error" role="alert">
       <p>{{ error }}</p>
       <button
         v-if="stale || !editing"
         type="button"
-        class="task-secondary"
+        class="ui-button ui-button-secondary"
         @click="load(page?.page ?? 1)"
       >
         Reload
@@ -287,13 +311,17 @@ async function save(fields: object) {
     </div>
     <div v-if="optionsError && (isList || editing || newProject)" role="alert">
       {{ optionsError }}
-      <button type="button" class="task-secondary" @click="retryOptions++">
+      <button
+        type="button"
+        class="ui-button ui-button-secondary"
+        @click="retryOptions++"
+      >
         Retry assignees
       </button>
     </div>
     <template v-if="isList">
       <form
-        class="task-panel grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        class="ui-panel queue-toolbar grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(0,1.3fr)_repeat(4,minmax(0,1fr))]"
         aria-label="Project filters"
         @submit.prevent="apply"
       >
@@ -353,13 +381,15 @@ async function save(fields: object) {
             <option value="false">Not overdue</option>
           </select>
         </div>
-        <div class="flex flex-wrap items-end gap-2">
-          <button class="task-primary" :disabled="loading">
+        <div
+          class="border-line col-span-full flex flex-wrap justify-end gap-2 border-t pt-2.5"
+        >
+          <button class="ui-button ui-button-primary" :disabled="loading">
             Apply project filters
           </button>
           <button
             type="button"
-            class="task-secondary"
+            class="ui-button ui-button-secondary"
             @click="
               Object.assign(filters, defaults);
               apply();
@@ -369,42 +399,84 @@ async function save(fields: object) {
           </button>
         </div>
       </form>
-      <section v-if="page && !loading && !error" aria-label="Project results">
-        <p v-if="!page.items.length" class="text-muted">
-          No projects match these filters.
-        </p>
-        <ul v-else class="grid gap-3 sm:grid-cols-2">
-          <li
-            v-for="item in page.items"
-            :key="item.id"
-            class="task-panel min-w-0 space-y-2"
+      <section
+        v-if="page && !loading && !error"
+        class="record-surface"
+        aria-label="Project results"
+      >
+        <header class="workspace-band flex items-center justify-between gap-2">
+          <h2 class="flex items-center gap-2 text-sm font-semibold">
+            <UiIcon name="projects" class="text-accent" /> Project portfolio
+          </h2>
+          <span v-if="page.items.length" class="text-muted text-xs tabular-nums"
+            >{{ page.items.length }} on this page</span
           >
-            <a :href="'#projects/' + item.id" class="task-link wrap-anywhere"
-              >{{ item.reference }} · {{ item.title }}</a
-            >
-            <div class="flex flex-wrap gap-2">
-              <StatusBadge variant="secondary">{{
-                projectStatuses[item.status]
-              }}</StatusBadge>
-              <StatusBadge v-if="item.overdue" variant="destructive"
-                >Overdue</StatusBadge
-              >
-              <span class="text-muted"
-                >{{ priorities[item.priority] }} ·
-                {{ item.deadline ?? "No deadline" }}</span
-              >
-            </div>
-            <p>{{ projectProgress(item) }}</p>
-            <p class="text-muted wrap-anywhere">{{ names(item.assignees) }}</p>
-          </li>
-        </ul>
+        </header>
+        <p v-if="!page.items.length" class="workspace-message border-0">
+          <UiIcon name="inbox" /> No projects match these filters.
+        </p>
+        <template v-else>
+          <div
+            aria-hidden="true"
+            class="portfolio-row bg-subtle text-muted hidden py-2 text-xs font-semibold md:grid"
+          >
+            <span>Project</span><span>Status</span><span>Task progress</span
+            ><span>Owner / Deadline</span>
+          </div>
+          <ul class="divide-line divide-y">
+            <li v-for="item in page.items" :key="item.id" class="portfolio-row">
+              <div class="flex min-w-0 items-start gap-2.5">
+                <span class="workspace-module-icon !size-8"
+                  ><UiIcon name="projects"
+                /></span>
+                <div class="min-w-0">
+                  <a
+                    :href="'#projects/' + item.id"
+                    class="ui-link block text-sm font-semibold wrap-anywhere"
+                    ><span class="mr-1.5 text-xs tabular-nums">{{
+                      item.reference
+                    }}</span
+                    >{{ item.title }}</a
+                  >
+                  <p class="text-muted mt-0.5 text-xs tabular-nums">
+                    {{ priorities[item.priority] }}
+                  </p>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <StatusBadge
+                  :variant="
+                    item.status === 'completed'
+                      ? 'success'
+                      : item.status === 'on_hold'
+                        ? 'warning'
+                        : item.status === 'in_progress'
+                          ? 'active'
+                          : 'secondary'
+                  "
+                  >{{ projectStatuses[item.status] }}</StatusBadge
+                >
+                <StatusBadge v-if="item.overdue" variant="destructive"
+                  >Overdue</StatusBadge
+                >
+              </div>
+              <ProjectProgress :work="item" />
+              <p class="text-xs wrap-anywhere">
+                <strong class="font-medium">{{ names(item.assignees) }}</strong
+                ><span class="text-muted mt-0.5 block tabular-nums">{{
+                  item.deadline ?? "No deadline"
+                }}</span>
+              </p>
+            </li>
+          </ul>
+        </template>
         <nav
           v-if="page.page > 1 || page.has_next"
           aria-label="Project pages"
-          class="mt-3 flex gap-2"
+          class="border-line flex justify-end gap-2 border-t px-4 py-2"
         >
           <button
-            class="task-secondary"
+            class="ui-button ui-button-secondary"
             type="button"
             :disabled="page.page === 1"
             @click="load(page.page - 1)"
@@ -412,7 +484,7 @@ async function save(fields: object) {
             Previous
           </button>
           <button
-            class="task-secondary"
+            class="ui-button ui-button-secondary"
             type="button"
             :disabled="!page.has_next"
             @click="load(page.page + 1)"
@@ -442,7 +514,7 @@ async function save(fields: object) {
         :id="project.id"
       />
       <section
-        class="task-panel space-y-3"
+        class="ui-panel space-y-4"
         :aria-label="isMilestone ? 'Milestone details' : 'Project details'"
       >
         <div class="flex flex-wrap gap-2">
@@ -462,7 +534,7 @@ async function save(fields: object) {
         <dl class="grid gap-3 sm:grid-cols-2">
           <div>
             <dt>Progress</dt>
-            <dd>{{ projectProgress(selected) }}</dd>
+            <dd><ProjectProgress :work="selected" /></dd>
           </div>
           <div>
             <dt>Deadline</dt>
@@ -495,7 +567,7 @@ async function save(fields: object) {
         </dl>
         <div class="flex flex-wrap gap-3">
           <a
-            class="task-link"
+            class="ui-link"
             :href="
               '#tasks?project_id=' +
               project.id +
@@ -508,7 +580,7 @@ async function save(fields: object) {
               canAddMilestone &&
               !['completed', 'cancelled'].includes(selected.status)
             "
-            class="task-link"
+            class="ui-link"
             :href="
               '#tasks/new?project_id=' +
               project.id +
@@ -520,7 +592,7 @@ async function save(fields: object) {
       </section>
       <section
         v-if="!isMilestone"
-        class="task-panel space-y-3"
+        class="ui-panel space-y-3"
         aria-labelledby="project-milestones"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -529,7 +601,7 @@ async function save(fields: object) {
           </h2>
           <a
             v-if="canAddMilestone"
-            class="task-secondary"
+            class="ui-button ui-button-secondary"
             :href="'#projects/' + project.id + '/milestones/new'"
             >New milestone</a
           >
@@ -545,7 +617,7 @@ async function save(fields: object) {
           >
             <a
               :href="'#projects/' + project.id + '/milestones/' + item.id"
-              class="task-link min-w-0"
+              class="ui-link min-w-0"
               >{{ item.title }}</a
             >
             <StatusBadge variant="secondary">{{
@@ -558,7 +630,10 @@ async function save(fields: object) {
           </li>
         </ul>
       </section>
-      <section class="task-panel space-y-2" aria-labelledby="project-history">
+      <section
+        class="workspace-section space-y-2"
+        aria-labelledby="project-history"
+      >
         <h2 id="project-history" class="text-lg font-semibold">
           Activity history
         </h2>
@@ -580,7 +655,7 @@ async function save(fields: object) {
               "
               class="text-muted text-sm"
             >
-              <a class="task-link" :href="'#tasks/' + event.details.task_id"
+              <a class="ui-link" :href="'#tasks/' + event.details.task_id"
                 >Task #{{ event.details.task_id }}</a
               >
               · {{ membershipLabel(event.details.previous_membership) }} →

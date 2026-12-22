@@ -67,7 +67,7 @@ const templates = computed(() => mode.value === "templates");
 const isNew = computed(() => id.value === "new");
 const title = computed(() =>
   !mode.value
-    ? "Preventive maintenance"
+    ? "Preventive Maintenance"
     : templates.value
       ? (selectedTemplate.value?.title ?? "New maintenance template")
       : (detail.value?.record.reference ?? "New maintenance schedule"),
@@ -366,54 +366,58 @@ function older() {
       <p v-if="index.scheduler?.last_run" class="text-muted text-sm">
         Scheduler last checked {{ dateTime(index.scheduler.last_run) }}.
       </p>
-      <section class="task-panel space-y-2">
-        <h2 class="text-lg font-semibold">Schedules</h2>
-        <p v-if="!index.schedules.length" class="text-muted">
-          No schedules on this page.
-        </p>
-        <ul v-else class="divide-line divide-y">
-          <li
-            v-for="item in index.schedules"
-            :key="item.id"
-            class="flex flex-wrap items-center gap-2 py-2"
-          >
-            <a
-              class="task-link wrap-anywhere"
-              :href="`#maintenance/schedules/${item.id}`"
-              >{{ item.reference }} · {{ item.title }}</a
+      <div
+        class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"
+      >
+        <section class="workspace-section space-y-2">
+          <h2 class="text-lg font-semibold">Schedules</h2>
+          <p v-if="!index.schedules.length" class="text-muted">
+            No schedules on this page.
+          </p>
+          <ul v-else class="divide-line divide-y">
+            <li
+              v-for="item in index.schedules"
+              :key="item.id"
+              class="flex flex-wrap items-center gap-2 py-2"
             >
-            <StatusBadge>{{ caption(item.status) }}</StatusBadge>
-            <span
-              v-if="item.next_date && item.status !== 'archived'"
-              class="text-muted text-sm"
-              >Next {{ item.next_date }}</span
+              <a
+                class="task-link wrap-anywhere"
+                :href="`#maintenance/schedules/${item.id}`"
+                >{{ item.reference }} · {{ item.title }}</a
+              >
+              <StatusBadge>{{ caption(item.status) }}</StatusBadge>
+              <span
+                v-if="item.next_date && item.status !== 'archived'"
+                class="text-muted text-sm"
+                >Next {{ item.next_date }}</span
+              >
+            </li>
+          </ul>
+        </section>
+        <section class="workspace-section space-y-2">
+          <h2 class="text-lg font-semibold">Templates</h2>
+          <p v-if="!index.templates.length" class="text-muted">
+            No templates on this page.
+          </p>
+          <ul v-else class="divide-line divide-y">
+            <li
+              v-for="item in index.templates"
+              :key="item.id"
+              class="flex flex-wrap items-center gap-2 py-2"
             >
-          </li>
-        </ul>
-      </section>
-      <section class="task-panel space-y-2">
-        <h2 class="text-lg font-semibold">Templates</h2>
-        <p v-if="!index.templates.length" class="text-muted">
-          No templates on this page.
-        </p>
-        <ul v-else class="divide-line divide-y">
-          <li
-            v-for="item in index.templates"
-            :key="item.id"
-            class="flex flex-wrap items-center gap-2 py-2"
-          >
-            <a
-              class="task-link wrap-anywhere"
-              :href="`#maintenance/templates/${item.id}`"
-              >{{ item.title }}</a
-            >
-            <StatusBadge>{{
-              item.archived ? "Archived" : "Active"
-            }}</StatusBadge
-            ><span>{{ item.category }}</span>
-          </li>
-        </ul>
-      </section>
+              <a
+                class="task-link wrap-anywhere"
+                :href="`#maintenance/templates/${item.id}`"
+                >{{ item.title }}</a
+              >
+              <StatusBadge>{{
+                item.archived ? "Archived" : "Active"
+              }}</StatusBadge
+              ><span>{{ item.category }}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
       <div
         v-if="index.page > 1 || index.has_next"
         class="flex items-center gap-2"
@@ -775,26 +779,44 @@ function older() {
           >
         </p>
       </section>
-      <section class="task-panel space-y-2">
+      <section class="workspace-section space-y-2">
         <h2 class="text-lg font-semibold">Generated tasks</h2>
         <p v-if="!detail.occurrences.length" class="text-muted">
           No occurrences generated yet.
         </p>
-        <ul v-else class="space-y-2">
-          <li
-            v-for="row in detail.occurrences"
-            :key="row.task_id"
-            class="wrap-anywhere"
-          >
-            <a class="task-link" :href="`#tasks/${row.task_id}`"
-              >{{ row.date }} · {{ row.title }}</a
+        <template v-else>
+          <div class="flex flex-wrap items-center gap-3 text-sm">
+            <span
+              >{{
+                detail.occurrences.filter((row) => row.status === "done").length
+              }}
+              of {{ detail.occurrences.length }} loaded occurrences done</span
             >
-            · {{ caption(row.status) }}
-            <template v-if="row.date !== row.original_date">
-              · Originally {{ row.original_date }}</template
+            <progress
+              class="portfolio-progress max-w-32"
+              aria-label="Done among loaded occurrences"
+              :max="detail.occurrences.length"
+              :value="
+                detail.occurrences.filter((row) => row.status === 'done').length
+              "
+            />
+          </div>
+          <ul class="divide-line divide-y">
+            <li
+              v-for="row in detail.occurrences"
+              :key="row.task_id"
+              class="py-2 text-sm wrap-anywhere"
             >
-          </li>
-        </ul>
+              <a class="task-link" :href="`#tasks/${row.task_id}`"
+                >{{ row.date }} · {{ row.title }}</a
+              >
+              · {{ caption(row.status) }}
+              <template v-if="row.date !== row.original_date">
+                · Originally {{ row.original_date }}</template
+              >
+            </li>
+          </ul>
+        </template>
         <button
           v-if="detail.before"
           class="task-secondary"

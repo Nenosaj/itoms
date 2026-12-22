@@ -1,11 +1,48 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: Inter;
+  src: url("/fonts/InterVariable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 @theme {
-  --color-background: light-dark(#f5f7fa, #101820);
-  --color-card: light-dark(white, #192531);
-  --color-foreground: light-dark(#15283c, #edf3fa);
-  --color-muted: light-dark(#536478, #aabacc);
-  --color-line: light-dark(#dae2ea, #354654);
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --color-background: light-dark(#fff, #17181c);
+  --color-card: light-dark(#fff, #1d1e24);
+  --color-sidebar: light-dark(#f4f5f8, #1d1e23);
+  --color-nav: var(--color-sidebar);
+  --color-nav-line: var(--color-line);
+  --color-nav-ink: var(--color-foreground);
+  --color-nav-muted: var(--color-muted);
+  --color-nav-hover: var(--color-subtle);
+  --color-nav-active: var(--color-selected);
+  --color-brand: light-dark(#3d4fc7, #adb8ff);
+  --color-brand-mark: light-dark(#fff, #171c39);
+  --color-subtle: light-dark(#f3f5f9, #25272e);
+  --color-foreground: light-dark(#181c25, #f1f1f4);
+  --color-muted: light-dark(#536074, #b2b6c4);
+  --color-line: light-dark(#dce0e7, #373940);
+  --color-control-line: light-dark(#77859a, #777d90);
+  --color-accent: light-dark(#3d4fc7, #adb8ff);
+  --color-action: var(--color-accent);
+  --color-action-hover: light-dark(#303fa8, #c1c9ff);
+  --color-on-action: light-dark(#fff, #171c39);
+  --color-selected: light-dark(#e7ebfc, #2a3049);
+  --color-focus: var(--color-accent);
+  --color-success: light-dark(#206a47, #92d8b2);
+  --color-success-bg: light-dark(#e2f2e9, #233c31);
+  --color-warning: light-dark(#765019, #f3cd87);
+  --color-warning-bg: light-dark(#fbf0db, #433522);
+  --color-danger: light-dark(#992b41, #ffadbc);
+  --color-danger-bg: light-dark(#fae9ee, #472830);
+  --color-attention: light-dark(#a54627, #f5a476);
+  --color-chart-secondary: light-dark(#147d85, #73cace);
+  --color-reopened: light-dark(#8a3a64, #f2aacc);
+  --color-reopened-bg: light-dark(#f7e8f1, #462b3c);
+  --spacing-control: 2.25rem;
 }
 
 :root {
@@ -16,19 +53,35 @@ body {
   @apply bg-background text-foreground antialiased;
 }
 
-:is(.tickets, .tasks) label {
+.app-workspace h1 {
+  font-size: clamp(1.875rem, 3vw, 2.625rem);
+  font-weight: 695;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+::selection {
+  @apply bg-selected text-foreground;
+}
+
+:is(button, a, input, select, textarea, summary, [tabindex="0"]):focus-visible {
+  @apply outline-focus outline-2 outline-offset-2;
+}
+
+:is(.tickets, .tasks):not(.pilot-page) label {
   @apply block text-sm font-medium;
 }
-:is(.tickets, .tasks) label.flex {
+:is(.tickets, .tasks):not(.pilot-page) label.flex {
   @apply flex;
 }
-:is(.tickets, .tasks) input:not([type="checkbox"]),
-:is(.tickets, .tasks) select,
-:is(.tickets, .tasks) textarea {
+:is(.tickets, .tasks):not(.pilot-page) input:not([type="checkbox"]),
+:is(.tickets, .tasks):not(.pilot-page) select,
+:is(.tickets, .tasks):not(.pilot-page) textarea {
   @apply border-line bg-background text-foreground mt-1 block w-full min-w-0 rounded-md border px-3 py-2;
 }
 :is(.tickets, .tasks) :is(input, select, textarea, summary):focus-visible {
-  @apply outline-2 outline-offset-2 outline-teal-500;
+  @apply outline-focus outline-2 outline-offset-2;
 }
 .ticket-panel,
 .task-panel {
@@ -42,7 +95,7 @@ body {
 }
 .ticket-primary,
 .task-primary {
-  @apply bg-teal-800 text-white hover:bg-teal-900;
+  @apply bg-action text-on-action hover:bg-action-hover;
 }
 .ticket-secondary,
 .task-secondary {
@@ -50,13 +103,328 @@ body {
 }
 .ticket-link,
 .task-link {
-  @apply underline decoration-teal-500 underline-offset-4;
+  @apply text-accent underline-offset-4 hover:underline;
 }
 .task-secondary[aria-pressed="true"] {
-  @apply border-teal-600 font-semibold;
+  @apply border-accent bg-selected text-accent font-semibold;
 }
 
-button:focus-visible,
-a:focus-visible {
-  @apply outline-2 outline-offset-4 outline-teal-500;
+@layer components {
+  .operations-intro {
+    @apply overflow-hidden;
+  }
+
+  .operations-intro-header {
+    @apply flex flex-wrap items-start justify-between gap-4 pb-5;
+  }
+
+  .operations-context {
+    @apply text-nav-muted flex flex-wrap gap-x-2 gap-y-1 text-xs;
+  }
+
+  .operations-figures {
+    @apply bg-line grid grid-cols-2 gap-px sm:grid-cols-4;
+  }
+
+  .operations-figure {
+    @apply bg-card flex min-w-0 flex-col gap-1 px-4 py-3 text-xs sm:px-5;
+  }
+
+  .operations-figure:is(a):hover {
+    @apply bg-selected;
+  }
+
+  .operations-chart {
+    @apply bg-subtle min-w-0 overflow-hidden rounded-lg;
+  }
+
+  .pilot-page .trend-selector input[type="range"] {
+    @apply accent-action m-0 min-h-7 flex-1 border-0 bg-transparent p-0;
+  }
+
+  .portfolio-row {
+    @apply hover:bg-background grid items-center gap-2 px-4 py-3.5 md:grid-cols-[minmax(12rem,1.25fr)_minmax(7rem,.56fr)_minmax(9rem,.75fr)_minmax(8rem,.65fr)] md:gap-4;
+  }
+
+  .portfolio-progress {
+    @apply accent-action h-2 w-full overflow-hidden rounded-sm;
+  }
+
+  .workspace-module-icon {
+    @apply border-line bg-selected text-accent grid size-10 shrink-0 place-items-center rounded-lg border;
+  }
+
+  .workspace-module-icon svg {
+    @apply size-5;
+  }
+
+  .record-surface {
+    @apply border-line bg-card overflow-hidden rounded-lg border;
+  }
+
+  .workspace-band {
+    @apply border-line bg-subtle border-b px-3.5 py-2.5;
+  }
+
+  .person-mark {
+    @apply bg-selected text-accent inline-grid size-6 shrink-0 place-items-center rounded-full text-[0.625rem] font-bold;
+  }
+
+  .workspace-message {
+    @apply border-line bg-card text-muted flex items-start gap-3 rounded-lg border px-4 py-4 text-sm;
+  }
+
+  .workspace-error {
+    @apply border-danger/25 bg-danger-bg text-danger;
+  }
+
+  .app-workspace > :first-child {
+    @apply mx-auto w-full max-w-[84rem];
+  }
+
+  .workspace-section {
+    @apply border-line min-w-0 border-t pt-4;
+  }
+
+  .auth-page {
+    @apply bg-sidebar grid min-h-dvh place-items-center px-4 py-8;
+  }
+
+  .auth-panel {
+    @apply border-line bg-card w-full max-w-md rounded-xl border px-5 py-7 sm:px-8;
+  }
+
+  .auth-panel label {
+    @apply block text-sm font-medium;
+  }
+
+  .auth-banner {
+    @apply border-line bg-card border-b px-4 py-3;
+  }
+
+  .segmented-control {
+    @apply bg-subtle inline-flex flex-wrap gap-1 rounded-lg p-1;
+  }
+
+  .segmented-control button {
+    @apply min-h-control text-muted hover:text-foreground rounded-md border-transparent px-3;
+  }
+
+  .segmented-control button[aria-pressed="true"] {
+    @apply bg-card text-accent border-transparent font-semibold;
+  }
+
+  .task-queue-row {
+    @apply hover:bg-subtle px-3;
+  }
+
+  .service-record > dl {
+    @apply max-w-[74ch] leading-relaxed;
+  }
+
+  .service-properties {
+    @apply bg-subtle mb-4 rounded-lg p-4;
+  }
+
+  @media (min-width: 78rem) {
+    .service-record {
+      display: grid;
+      grid-template-columns: minmax(0, 1.85fr) minmax(15rem, 1fr);
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    .service-properties {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .service-record > dl {
+      grid-column: 1;
+      grid-row: 1;
+    }
+  }
+
+  .context-toolbar {
+    @apply bg-subtle min-w-0 rounded-lg p-3 sm:p-4;
+  }
+
+  .record-properties {
+    @apply border-line min-w-0 border-t pt-4 xl:border-s xl:border-t-0 xl:ps-5 xl:pt-0;
+  }
+
+  .risk-matrix {
+    @apply w-full min-w-[19rem] border-collapse text-center text-xs tabular-nums;
+  }
+
+  .risk-matrix :is(th, td) {
+    @apply border-line h-10 border p-1;
+  }
+
+  .risk-matrix th {
+    @apply bg-subtle text-muted font-medium;
+  }
+  .risk-matrix strong {
+    @apply block text-[0.625rem] font-semibold;
+  }
+  .risk-matrix [data-level="Low"] {
+    @apply bg-success-bg text-success;
+  }
+  .risk-matrix [data-level="Medium"] {
+    @apply bg-warning-bg text-warning;
+  }
+  .risk-matrix [data-level="High"] {
+    @apply bg-danger-bg text-attention;
+  }
+  .risk-matrix [data-level="Critical"] {
+    @apply bg-danger-bg text-danger;
+  }
+  .risk-matrix .is-assessed {
+    @apply outline-accent outline-2 -outline-offset-2;
+  }
+
+  .ticket-workspace {
+    @apply grid min-w-0 gap-4;
+  }
+
+  .ticket-inspector {
+    @apply border-line bg-card rounded-lg border p-4 sm:p-5;
+  }
+
+  .ticket-workspace-split .ticket-queue {
+    @apply hidden;
+  }
+
+  @media (min-width: 78rem) {
+    .ticket-workspace-split {
+      grid-template-columns: minmax(0, 1.38fr) minmax(21rem, 1fr);
+    }
+
+    .ticket-workspace-split .ticket-queue {
+      display: block;
+    }
+
+    .ticket-workspace-split .queue-table :is(th, td):nth-child(n + 3) {
+      display: none;
+    }
+  }
+
+  .activity-timeline > li {
+    position: relative;
+    padding-inline-start: 1.5rem;
+  }
+
+  .activity-timeline > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset: 1rem auto 0 0.3125rem;
+    border-inline-start: 1px solid var(--color-line);
+  }
+
+  .activity-timeline > li::before {
+    content: "";
+    position: absolute;
+    inset: 0.95rem auto auto 0;
+    height: 0.6875rem;
+    width: 0.6875rem;
+    border: 2px solid var(--color-accent);
+    border-radius: 50%;
+    background: var(--color-card);
+    z-index: 1;
+  }
+
+  .ui-button {
+    @apply min-h-control inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-55;
+  }
+
+  .ui-button-primary {
+    @apply bg-action text-on-action hover:bg-action-hover;
+  }
+
+  .ui-button-secondary {
+    @apply border-line bg-card text-foreground hover:bg-subtle;
+  }
+
+  .ui-button-ghost {
+    @apply text-muted hover:bg-subtle hover:text-foreground;
+  }
+
+  .ui-button-icon {
+    @apply size-control px-0;
+  }
+
+  .pilot-page {
+    @apply mx-auto w-full max-w-[88rem] space-y-5;
+  }
+
+  .ui-panel {
+    @apply border-line bg-card rounded-lg border p-4;
+  }
+
+  .ui-link {
+    @apply text-accent underline-offset-4 hover:underline;
+  }
+
+  .pilot-page :where(label) {
+    @apply text-sm font-medium;
+  }
+
+  .pilot-page
+    :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    @apply border-control-line bg-card text-foreground min-h-control mt-1 block w-full min-w-0 rounded-md border px-2.5 py-1.5 text-sm;
+  }
+
+  .pilot-page :is(input, textarea)::placeholder {
+    @apply text-muted opacity-100;
+  }
+
+  .pilot-page :is(input, select, textarea):disabled {
+    @apply bg-subtle text-muted;
+  }
+
+  .pilot-page :is(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--color-action);
+  }
+
+  .ui-table-frame {
+    @apply border-line bg-card overflow-x-auto rounded-lg border;
+  }
+
+  .ui-table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .ui-table th {
+    @apply bg-subtle text-muted px-3 py-2.5 text-xs font-semibold;
+  }
+
+  .ui-table td {
+    @apply px-3 py-3 align-top;
+  }
+
+  .queue-table th,
+  .queue-table td {
+    @apply px-3.5;
+  }
+
+  .queue-table td {
+    @apply py-2.5 align-middle;
+  }
+
+  .queue-toolbar label,
+  .report-builder label {
+    @apply text-muted text-xs font-semibold;
+  }
+
+  .property-row {
+    @apply grid grid-cols-[minmax(0,.85fr)_minmax(0,1.4fr)] items-start gap-2 py-2.5;
+  }
+
+  .property-row dt {
+    @apply text-muted;
+  }
+
+  .property-row dd {
+    @apply min-w-0 wrap-anywhere;
+  }
 }

@@ -52,6 +52,15 @@ export const label = (page, name) => page.getByLabel(name, { exact: true });
 export const heading = (page, name) =>
   page.getByRole("heading", { name, exact: true });
 
+export async function openModule(page, name) {
+  const drawer = button(page, "Open navigation");
+  if (await drawer.isVisible()) await drawer.click();
+  await page
+    .getByRole("navigation", { name: "Application" })
+    .getByRole("link", { name, exact: true })
+    .click();
+}
+
 export async function submit(page, caption, method, path, expected) {
   const response = page.waitForResponse(
     (result) =>

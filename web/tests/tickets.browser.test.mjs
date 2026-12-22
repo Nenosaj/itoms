@@ -204,10 +204,10 @@ test(
         .waitFor();
       await button(two, "Reload").click();
       await two
+        .getByRole("complementary", { name: "Ticket properties" })
         .getByText("Synthetic lab blocked for both technicians.", {
           exact: true,
         })
-        .first()
         .waitFor();
 
       await editStatus(one, route, "resolved", "Replaced the lab uplink.");

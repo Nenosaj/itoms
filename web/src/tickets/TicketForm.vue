@@ -141,7 +141,7 @@ function submit() {
     <button
       v-if="quick && !expanded"
       type="button"
-      class="ticket-secondary"
+      class="ui-button ui-button-secondary"
       @click="expanded = true"
     >
       Add optional details
@@ -228,7 +228,7 @@ function submit() {
       </label>
     </fieldset>
     <div class="flex flex-wrap gap-3">
-      <button class="ticket-primary" :disabled="busy">
+      <button class="ui-button ui-button-primary" :disabled="busy">
         {{
           busy
             ? "Saving…"
@@ -239,7 +239,9 @@ function submit() {
                 : "Create open ticket"
         }}
       </button>
-      <a v-if="!original" class="ticket-secondary" href="#tickets">Cancel</a>
+      <a v-if="!original" class="ui-button ui-button-secondary" href="#tickets"
+        >Cancel</a
+      >
     </div>
   </form>
 </template>

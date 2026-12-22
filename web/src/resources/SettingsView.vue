@@ -182,7 +182,10 @@ onMounted(() => {
 <template>
   <section class="tasks mx-auto max-w-5xl space-y-5">
     <h1 class="text-3xl font-bold" tabindex="-1">Settings</h1>
-    <nav aria-label="Settings sections" class="flex flex-wrap gap-2">
+    <p class="text-muted text-sm">
+      Manage your profile, security and workspace preferences.
+    </p>
+    <nav aria-label="Settings sections" class="segmented-control">
       <button
         v-for="(label, key) in options"
         :key="key"
@@ -194,7 +197,7 @@ onMounted(() => {
         {{ label }}
       </button>
     </nav>
-    <div class="task-panel space-y-4">
+    <div class="workspace-section space-y-4">
       <h2 ref="panel" class="text-xl font-semibold" tabindex="-1">
         {{ options[section as keyof typeof options] }}
       </h2>

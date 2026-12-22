@@ -127,7 +127,7 @@ const display = (value: string | number | boolean) =>
     <p v-if="loading" role="status">Loading activity…</p>
     <template v-if="!route">
       <form
-        class="task-panel grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3"
+        class="context-toolbar grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3"
         @submit.prevent="apply"
       >
         <label
@@ -166,7 +166,7 @@ const display = (value: string | number | boolean) =>
       </p>
       <ul
         v-if="!loading && list?.items.length"
-        class="task-panel divide-line divide-y"
+        class="workspace-section activity-timeline"
       >
         <li
           v-for="row in list.items"
@@ -203,7 +203,7 @@ const display = (value: string | number | boolean) =>
         "
       />
     </template>
-    <article v-else-if="detail" class="task-panel space-y-4">
+    <article v-else-if="detail" class="workspace-section space-y-4">
       <h2 class="wrap-anywhere text-xl font-semibold">
         {{ caption(detail.action) }}
       </h2>

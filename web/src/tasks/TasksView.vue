@@ -517,7 +517,7 @@ async function saveMembership() {
         </div>
       </form>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex gap-2" role="group" aria-label="Task view">
+        <div class="segmented-control" role="group" aria-label="Task view">
           <button
             type="button"
             class="task-secondary"
@@ -559,7 +559,12 @@ async function saveMembership() {
           <section
             v-for="column in columns"
             :key="column.key"
-            class="task-panel min-w-0"
+            class="min-w-0"
+            :class="
+              view === 'kanban'
+                ? 'bg-subtle rounded-lg p-3'
+                : 'workspace-section'
+            "
           >
             <h2 v-if="column.label" class="mb-2 font-semibold">
               {{ column.label }}
@@ -567,11 +572,19 @@ async function saveMembership() {
             <p v-if="!column.tasks.length" class="text-muted text-sm">
               No tasks on this page.
             </p>
-            <ul v-else class="divide-line divide-y">
+            <ul
+              v-else
+              :class="view === 'kanban' ? 'space-y-2' : 'divide-line divide-y'"
+            >
               <li
                 v-for="row in column.tasks"
                 :key="row.id"
-                class="min-w-0 space-y-2 py-3 first:pt-1 last:pb-1"
+                class="min-w-0 space-y-2 py-3"
+                :class="
+                  view === 'kanban'
+                    ? 'bg-card rounded-md px-3'
+                    : 'task-queue-row'
+                "
               >
                 <a
                   :href="'#tasks/' + row.id"
@@ -908,7 +921,7 @@ async function saveMembership() {
         <h2 id="task-history-heading" class="text-lg font-semibold">
           Task history
         </h2>
-        <ol class="divide-line divide-y">
+        <ol class="activity-timeline">
           <li
             v-for="activity in task.activity"
             :key="activity.id"

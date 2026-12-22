@@ -6,6 +6,7 @@ import {
   enroll,
   heading,
   label,
+  openModule,
   submit,
 } from "./ticket-browser-support.mjs";
 
@@ -13,8 +14,7 @@ const first = "browser-task-author";
 const second = "browser-task-peer";
 const title = "Browser standalone task";
 const taskLink = (page) => page.getByRole("link", { name: title, exact: true });
-const tasksLink = (page) =>
-  page.getByRole("link", { name: "Tasks", exact: true });
+const openTasks = (page) => openModule(page, "Tasks");
 
 async function fillStatus(page, status) {
   await button(page, "Edit task").click();
@@ -67,7 +67,7 @@ export async function taskBrowserWorkflow(browser, origin, password) {
       { times: 1 },
     );
     try {
-      await tasksLink(author).click();
+      await openTasks(author);
       await author.getByRole("status").getByText("Loading tasks…").waitFor();
     } finally {
       release();
@@ -92,7 +92,7 @@ export async function taskBrowserWorkflow(browser, origin, password) {
       .getByLabel("Role", { exact: true })
       .selectOption("operator");
     await submit(author, "Create account", "POST", "/api/auth/users", 201);
-    await tasksLink(author).click();
+    await openTasks(author);
     await author.getByRole("link", { name: "New task", exact: true }).click();
     await heading(author, "New task").waitFor();
     assert.equal(
@@ -169,7 +169,7 @@ export async function taskBrowserWorkflow(browser, origin, password) {
       .getByText("Completed · " + second, { exact: true })
       .waitFor();
 
-    await tasksLink(peer).click();
+    await openTasks(peer);
     await taskLink(peer).waitFor();
     assert.equal(
       await peer.getByText("Completed top-level tasks: 1").count(),
@@ -238,7 +238,7 @@ export async function taskBrowserWorkflow(browser, origin, password) {
       .waitFor();
     assert.equal(await button(peer, "Edit task").count(), 0);
 
-    await tasksLink(peer).click();
+    await openTasks(peer);
     await label(peer, "Status filter").selectOption("cancelled");
     await submit(peer, "Apply task filters", "GET", "/api/tasks", 200);
     await taskLink(peer).waitFor();
@@ -261,7 +261,7 @@ export async function taskExpandedHistoryReflow(browser, origin, password) {
   page.setDefaultTimeout(10_000);
   try {
     await enroll(page, origin, "browser-task-history", password);
-    await tasksLink(page).click();
+    await openTasks(page);
     await page.getByRole("link", { name: "New task", exact: true }).click();
     await label(page, "Title").fill("Synthetic history wrapping");
     const description = "W".repeat(4000);
@@ -305,7 +305,7 @@ export async function taskRelationshipWorkflow(browser, origin, password) {
   const region = (name) => page.getByRole("region", { name });
   const link = (scope, name) => scope.getByRole("link", { name, exact: true });
   async function create(title) {
-    await tasksLink(page).click();
+    await openTasks(page);
     await link(page, "New task").click();
     await label(page, "Title").fill(title);
     return (
@@ -437,7 +437,7 @@ export async function taskRelationshipWorkflow(browser, origin, password) {
       .waitFor();
     await button(page, "Cancel editing").click();
 
-    await tasksLink(page).click();
+    await openTasks(page);
     await label(page, "Task type filter").selectOption("subtask");
     await label(page, "Blocking filter").selectOption("true");
     await submit(page, "Apply task filters", "GET", "/api/tasks", 200);

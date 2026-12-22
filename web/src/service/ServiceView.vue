@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import RiskMatrix from "./RiskMatrix.vue";
+import { statusTone } from "../components/ui/statusTone";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import { dateTime, jsonBody, names, type Assignee } from "../tasks/api";
@@ -622,7 +624,7 @@ function historyValue(entry: History, key: string) {
 </script>
 
 <template>
-  <div class="tasks mx-auto max-w-5xl space-y-4">
+  <div class="tasks service-workspace mx-auto max-w-5xl space-y-4">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <a v-if="path" :href="`#${module}`" class="task-link text-sm"
@@ -645,6 +647,16 @@ function historyValue(entry: History, key: string) {
                 : caption(module))
           }}
         </h1>
+        <p v-if="!path" class="text-muted mt-2 text-sm">
+          {{
+            {
+              problems: "Investigations, known errors and workarounds.",
+              changes: "Change planning, reviews and implementation.",
+              findings: "Assessment evidence, remediation and verification.",
+              risks: "Assessments, treatment and review obligations.",
+            }[module]
+          }}
+        </p>
       </div>
       <a v-if="!path" :href="`#${module}/new`" class="task-primary"
         >New {{ label.toLowerCase() }}</a
@@ -760,21 +772,25 @@ function historyValue(entry: History, key: string) {
       </form>
       <section
         v-if="list && !loading && !error"
-        class="task-panel"
+        class="record-surface"
         :aria-label="`${label} results`"
       >
-        <p v-if="!list.items.length" class="text-muted">No matching records.</p>
+        <p v-if="!list.items.length" class="workspace-message">
+          No matching records.
+        </p>
         <ul v-else class="divide-line divide-y">
           <li
             v-for="item in list.items"
             :key="item.id"
-            class="flex flex-wrap items-center justify-between gap-2 py-3"
+            class="hover:bg-subtle grid items-center gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
           >
             <a class="task-link wrap-anywhere" :href="`#${module}/${item.id}`"
               >{{ item.reference }} · {{ item.title }}</a
             >
             <div class="flex flex-wrap gap-1">
-              <StatusBadge>{{ caption(item.status) }}</StatusBadge
+              <StatusBadge :variant="statusTone(item.status)">{{
+                caption(item.status)
+              }}</StatusBadge
               ><StatusBadge>{{ caption(item.priority) }}</StatusBadge
               ><StatusBadge v-if="item.change_type">{{
                 caption(item.change_type)
@@ -794,7 +810,7 @@ function historyValue(entry: History, key: string) {
             </div>
           </li>
         </ul>
-        <div class="mt-2 flex items-center gap-2">
+        <div class="border-line flex items-center gap-2 border-t px-4 py-2">
           <button
             type="button"
             class="task-secondary"
@@ -1074,23 +1090,36 @@ function historyValue(entry: History, key: string) {
     </form>
 
     <template v-else-if="record && !loading">
-      <section class="task-panel space-y-3" aria-label="Record details">
-        <div class="flex flex-wrap gap-2">
-          <StatusBadge>{{ caption(record.record.status) }}</StatusBadge
-          ><StatusBadge v-if="!risk">{{
-            caption(
-              String(
-                record.record.priority ??
-                  record.record.risk ??
-                  record.record.severity,
-              ),
-            )
-          }}</StatusBadge
-          ><StatusBadge v-if="record.record.change_type">{{
-            caption(String(record.record.change_type))
-          }}</StatusBadge>
-        </div>
-        <p>Assigned to {{ names(record.assignees) }}</p>
+      <section
+        class="workspace-section service-record space-y-3"
+        aria-label="Record details"
+      >
+        <aside
+          class="service-properties"
+          aria-label="Current record properties"
+        >
+          <h2 class="mb-2 text-sm font-semibold">Properties</h2>
+          <div class="flex flex-wrap gap-2">
+            <StatusBadge :variant="statusTone(record.record.status)">{{
+              caption(record.record.status)
+            }}</StatusBadge
+            ><StatusBadge v-if="!risk">{{
+              caption(
+                String(
+                  record.record.priority ??
+                    record.record.risk ??
+                    record.record.severity,
+                ),
+              )
+            }}</StatusBadge
+            ><StatusBadge v-if="record.record.change_type">{{
+              caption(String(record.record.change_type))
+            }}</StatusBadge>
+          </div>
+          <p class="text-muted mt-2 text-sm">
+            Assigned to {{ names(record.assignees) }}
+          </p>
+        </aside>
         <dl class="space-y-3">
           <template v-if="governance">
             <div v-for="(text, key) in governanceDetails" :key="key">
@@ -1155,6 +1184,25 @@ function historyValue(entry: History, key: string) {
             <dd>{{ dateTime(record.record.actual_end) }}</dd>
           </div>
         </dl>
+        <RiskMatrix
+          v-if="
+            risk &&
+            record.record.initial_likelihood &&
+            record.record.initial_impact
+          "
+          :initial="{
+            likelihood: Number(record.record.initial_likelihood),
+            impact: Number(record.record.initial_impact),
+          }"
+          :residual="
+            record.record.residual_likelihood && record.record.residual_impact
+              ? {
+                  likelihood: Number(record.record.residual_likelihood),
+                  impact: Number(record.record.residual_impact),
+                }
+              : undefined
+          "
+        />
       </section>
 
       <section
@@ -1338,7 +1386,10 @@ function historyValue(entry: History, key: string) {
         </form>
       </section>
 
-      <section class="task-panel space-y-3" aria-labelledby="service-history">
+      <section
+        class="workspace-section space-y-3"
+        aria-labelledby="service-history"
+      >
         <h2 id="service-history" class="font-semibold">Activity history</h2>
         <ol class="space-y-2">
           <li v-for="entry in historyRows" :key="entry.id">

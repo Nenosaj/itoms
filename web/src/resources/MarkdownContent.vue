@@ -46,7 +46,7 @@ export default defineComponent({
 <style>
 @reference "../style.css";
 .knowledge-content {
-  @apply space-y-3 wrap-anywhere;
+  @apply max-w-[72ch] space-y-4 text-sm leading-relaxed wrap-anywhere;
 }
 .knowledge-content h2 {
   @apply text-xl font-semibold;

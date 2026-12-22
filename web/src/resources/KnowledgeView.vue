@@ -357,7 +357,7 @@ const shown = computed(() => historical.value ?? record.value);
       </p>
       <ul
         v-if="!loading && items?.items.length"
-        class="task-panel divide-line divide-y"
+        class="workspace-section divide-line divide-y"
       >
         <li
           v-for="item in items.items"
@@ -531,7 +531,7 @@ const shown = computed(() => historical.value ?? record.value);
       </button>
     </form>
     <template v-else-if="shown && !loading">
-      <article class="task-panel space-y-4">
+      <article class="workspace-section space-y-4">
         <p class="text-muted wrap-anywhere text-sm">
           {{ record?.reference }} · {{ types[shown.article_type] }} ·
           {{ shown.category }} · {{ caption(shown.status) }}
@@ -539,7 +539,11 @@ const shown = computed(() => historical.value ?? record.value);
         <h2 v-if="historical" class="text-xl font-semibold">
           {{ shown.title }}
         </h2>
-        <p class="wrap-anywhere font-medium">{{ shown.summary }}</p>
+        <p
+          class="text-muted max-w-[68ch] text-base leading-relaxed wrap-anywhere"
+        >
+          {{ shown.summary }}
+        </p>
         <MarkdownContent :source="shown.content" />
         <p v-if="shown.tags.length" class="wrap-anywhere text-sm">
           Tags · {{ shown.tags.join(", ") }}
@@ -624,13 +628,13 @@ const shown = computed(() => historical.value ?? record.value);
             </button>
           </form>
         </section>
-        <section v-if="revisions" class="task-panel space-y-3">
+        <section v-if="revisions" class="workspace-section space-y-3">
           <h2 class="font-semibold">Revision history</h2>
-          <ul class="space-y-2">
+          <ul class="activity-timeline">
             <li
               v-for="item in revisions.items"
               :key="item.version"
-              class="wrap-anywhere"
+              class="py-3 wrap-anywhere"
             >
               <a
                 class="task-link"

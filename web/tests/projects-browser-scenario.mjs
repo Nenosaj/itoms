@@ -5,6 +5,7 @@ import {
   enroll,
   heading,
   label,
+  openModule,
   submit,
 } from "./ticket-browser-support.mjs";
 
@@ -17,7 +18,7 @@ export async function projectBrowserWorkflow(browser, origin, password) {
   const taskTitle = "Browser synthetic project task";
   try {
     await enroll(page, origin, "browser-project-reviewer", password);
-    await link("Projects").click();
+    await openModule(page, "Projects");
     await link("New project").click();
     await label(page, "Title").fill(title);
     const project = await (
@@ -99,8 +100,11 @@ export async function projectBrowserWorkflow(browser, origin, password) {
     assert.equal(updated.project, null);
     await membership.getByText("No project.", { exact: true }).waitFor();
 
-    await link("Projects").click();
-    const projectLink = link(project.reference + " · " + title);
+    await openModule(page, "Projects");
+    const projectLink = page
+      .getByRole("region", { name: "Project results" })
+      .getByRole("link", { name: title })
+      .and(page.locator(`a[href="#projects/${project.id}"]`));
     await projectLink.waitFor();
     const failedQuery = "synthetic failed project search";
     await page.route(

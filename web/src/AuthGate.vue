@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import ItomsBrand from "./components/ItomsBrand.vue";
 
 type Profile = { username: string; role: "admin" | "operator" };
 defineProps<{ settings?: boolean }>();
@@ -190,12 +191,24 @@ const createAccount = () =>
 <template>
   <component
     :is="showApplication ? 'section' : 'main'"
-    class="border-line bg-card border-b px-5 py-6"
+    :class="
+      showApplication
+        ? error || notice
+          ? 'auth-banner'
+          : 'contents'
+        : 'auth-page'
+    "
   >
-    <div class="mx-auto max-w-4xl space-y-4">
-      <h1 v-if="step !== 'account'" class="text-xl font-bold">ITOMS</h1>
-      <p v-if="error" role="alert">{{ error }}</p>
-      <p v-if="notice" role="status">{{ notice }}</p>
+    <div
+      :class="
+        showApplication ? 'mx-auto max-w-4xl space-y-4' : 'auth-panel space-y-4'
+      "
+    >
+      <div v-if="!showApplication" class="mb-6"><ItomsBrand /></div>
+      <p v-if="error" role="alert" class="workspace-message workspace-error">
+        {{ error }}
+      </p>
+      <p v-if="notice" role="status" class="workspace-message">{{ notice }}</p>
       <p v-if="step === 'loading'" role="status">Checking session…</p>
 
       <form
@@ -203,7 +216,7 @@ const createAccount = () =>
         class="grid max-w-md gap-3"
         @submit.prevent="login"
       >
-        <h2 class="text-lg font-semibold">Sign in</h2>
+        <h1 class="text-3xl font-semibold tracking-tight">Sign in</h1>
         <label
           >Username
           <input
@@ -233,7 +246,7 @@ const createAccount = () =>
         class="grid max-w-md gap-3"
         @submit.prevent="verify"
       >
-        <h2 class="text-lg font-semibold">
+        <h1 class="text-3xl font-semibold tracking-tight">
           {{
             replacementKey
               ? "Reset authenticator"
@@ -241,7 +254,7 @@ const createAccount = () =>
                 ? "Set up your authenticator"
                 : "Verify your identity"
           }}
-        </h2>
+        </h1>
         <template v-if="enrollmentKey">
           <p>
             Enter this key in your authenticator. Select time-based codes with 6
@@ -308,7 +321,10 @@ const createAccount = () =>
         class="space-y-4"
         aria-label="Account security"
       >
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div
+          v-if="!showApplication"
+          class="flex flex-wrap items-center justify-between gap-3"
+        >
           <p>
             Signed in as <strong>{{ profile.username }}</strong> ({{
               profile.role
@@ -329,9 +345,6 @@ const createAccount = () =>
           </ul>
           <button @click="recoveryCodes = []">I saved the codes</button>
         </div>
-        <a v-else-if="!settings" class="task-link text-sm" href="#settings"
-          >Account security</a
-        >
         <Teleport
           v-if="settings && showApplication"
           defer
@@ -434,16 +447,21 @@ const createAccount = () =>
       </section>
     </div>
   </component>
-  <slot v-if="showApplication && profile" :profile="profile" />
+  <slot
+    v-if="showApplication && profile"
+    :profile="profile"
+    :sign-out="logout"
+    :busy="busy"
+  />
 </template>
 
 <style scoped>
 @reference "./style.css";
 input:not([type="checkbox"]),
 select {
-  @apply border-line bg-background mt-1 block w-full rounded-md border px-3 py-2;
+  @apply border-control-line bg-background mt-1 block min-h-control w-full rounded-md border px-3 py-2;
 }
 button {
-  @apply w-fit rounded-md bg-teal-800 px-4 py-2 font-medium text-white disabled:opacity-60;
+  @apply bg-action text-on-action hover:bg-action-hover min-h-control w-fit rounded-md px-4 py-2 text-sm font-semibold disabled:opacity-60;
 }
 </style>

@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import AppNavigation from "./components/AppNavigation.vue";
+import ItomsBrand from "./components/ItomsBrand.vue";
+import { navigationGroups } from "./components/navigation";
 import AuthGate from "./AuthGate.vue";
 import CalendarView from "./calendar/CalendarView.vue";
 import StatusBadge from "./components/ui/StatusBadge.vue";
+import UiButton from "./components/ui/UiButton.vue";
+import UiIcon from "./components/ui/UiIcon.vue";
+import UserAvatar from "./components/ui/UserAvatar.vue";
 import { check } from "./probes";
 import MaintenanceView from "./maintenance/MaintenanceView.vue";
 import OperationsView from "./operations/OperationsView.vue";
 import ProjectsView from "./projects/ProjectsView.vue";
 import ReportsView from "./reports/ReportsView.vue";
 import ServiceView from "./service/ServiceView.vue";
-import { caption, type Module as RecordModule } from "./service/api";
+import type { Module as RecordModule } from "./service/api";
 import TasksView from "./tasks/TasksView.vue";
 import TicketsView from "./tickets/TicketsView.vue";
 import ActivityView from "./resources/ActivityView.vue";
@@ -20,14 +26,40 @@ import SettingsView from "./resources/SettingsView.vue";
 import type { LinkKind } from "./resources/api";
 
 const accountRevision = ref(0);
-const groups = {
-  Resources: { knowledge: "Knowledge Base", applications: "Application Hub" },
-  Administration: {
-    reports: "Reports & Analytics",
-    activity: "Activity Logs",
-    settings: "Settings",
-  },
-};
+const collapsed = ref(false);
+const drawer = ref<HTMLDialogElement>();
+const drawerOpen = ref(false);
+const desktop = window.matchMedia("(min-width: 64rem)");
+
+function toggleSidebar() {
+  collapsed.value = !collapsed.value;
+  try {
+    localStorage.setItem(
+      "itoms-sidebar",
+      collapsed.value ? "collapsed" : "expanded",
+    );
+  } catch {
+    // The current session can still change the sidebar.
+  }
+}
+
+function openDrawer() {
+  drawer.value?.showModal();
+  drawerOpen.value = drawer.value?.open ?? false;
+}
+
+function closeDrawer() {
+  drawer.value?.close();
+}
+
+function closeDrawerOnDesktop() {
+  if (desktop.matches) closeDrawer();
+}
+
+function selectDrawerLink() {
+  closeDrawer();
+  void nextTick(() => main.value?.focus());
+}
 
 const checking = ref(true);
 const live = ref(false);
@@ -108,6 +140,18 @@ const showsDashboard = computed(
     !resourceModule.value &&
     !serviceModule.value,
 );
+const activePage = computed(() =>
+  showsDashboard.value
+    ? "dashboard"
+    : (locationHash.value.slice(1).split(/[/?]/, 1)[0] ?? "dashboard"),
+);
+const navigationContext = computed(() => {
+  for (const group of navigationGroups) {
+    const link = group.links.find(([key]) => key === activePage.value);
+    if (link) return { group: group.label, label: link[1] };
+  }
+  return { group: "Workspace", label: "Dashboard" };
+});
 
 function navigate() {
   const fromOperations = showsDashboard.value || showsWorkspace.value;
@@ -141,18 +185,23 @@ onMounted(() => {
     const theme = localStorage.getItem("itoms-theme");
     if (theme === "light" || theme === "dark")
       document.documentElement.style.colorScheme = theme;
+    collapsed.value = localStorage.getItem("itoms-sidebar") === "collapsed";
   } catch {
     // The browser's default color scheme remains available.
   }
   window.addEventListener("hashchange", navigate);
+  desktop.addEventListener("change", closeDrawerOnDesktop);
   void refresh();
 });
-onUnmounted(() => window.removeEventListener("hashchange", navigate));
+onUnmounted(() => {
+  window.removeEventListener("hashchange", navigate);
+  desktop.removeEventListener("change", closeDrawerOnDesktop);
+});
 </script>
 
 <template>
   <AuthGate
-    v-slot="{ profile }"
+    v-slot="{ profile, signOut, busy }"
     :settings="resourceModule === 'settings'"
     @account-created="accountRevision++"
   >
@@ -162,235 +211,246 @@ onUnmounted(() => window.removeEventListener("hashchange", navigate));
       @click.prevent="main?.focus()"
       >Skip to main content</a
     >
-    <div class="flex min-h-screen flex-col md:flex-row">
+    <div class="flex min-h-dvh">
       <aside
-        class="flex flex-col bg-slate-950 px-6 py-5 text-slate-100 md:w-72 md:shrink-0"
+        class="border-nav-line bg-nav text-nav-ink sticky top-0 hidden h-dvh shrink-0 flex-col border-r lg:flex"
+        :class="collapsed ? 'w-16' : 'w-56'"
       >
-        <div class="flex items-center gap-3 text-lg font-bold">
-          <span
-            class="grid size-9 place-items-center rounded-lg bg-teal-300 text-slate-950"
-            aria-hidden="true"
-            >IT</span
-          >
-          ITOMS
+        <div
+          class="flex shrink-0 items-center px-4 pt-5 pb-4"
+          :class="collapsed && 'justify-center'"
+        >
+          <ItomsBrand :compact="collapsed" />
         </div>
-        <nav aria-label="Application" class="mt-6 text-sm">
-          <a
-            href="#dashboard"
-            :aria-current="showsDashboard ? 'page' : undefined"
-            class="block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsDashboard && 'bg-teal-300/15 text-teal-200'"
-            >Dashboard</a
-          >
-          <a
-            href="#workspace"
-            :aria-current="showsWorkspace ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsWorkspace && 'bg-teal-300/15 text-teal-200'"
-            >My Workspace</a
-          >
-          <a
-            href="#overview"
-            :aria-current="showsOverview ? 'page' : undefined"
-            class="block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsOverview && 'bg-teal-300/15 text-teal-200'"
-            >Development overview</a
-          >
-          <a
-            href="#calendar"
-            :aria-current="showsCalendar ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsCalendar && 'bg-teal-300/15 text-teal-200'"
-            >Calendar</a
-          >
-          <a
-            href="#tickets"
-            :aria-current="showsTickets ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsTickets && 'bg-teal-300/15 text-teal-200'"
-            >Tickets</a
-          >
-          <a
-            href="#tasks"
-            :aria-current="showsTasks ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsTasks && 'bg-teal-300/15 text-teal-200'"
-            >Tasks</a
-          >
-          <a
-            href="#projects"
-            :aria-current="showsProjects ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsProjects && 'bg-teal-300/15 text-teal-200'"
-            >Projects</a
-          >
-          <a
-            v-for="name in [
-              'problems',
-              'changes',
-              'findings',
-              'risks',
-            ] as const"
-            :key="name"
-            :href="`#${name}`"
-            :aria-current="serviceModule === name ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium capitalize hover:bg-slate-800"
-            :class="serviceModule === name && 'bg-teal-300/15 text-teal-200'"
-            >{{ caption(name) }}</a
-          >
-          <a
-            href="#maintenance"
-            :aria-current="showsMaintenance ? 'page' : undefined"
-            class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-            :class="showsMaintenance && 'bg-teal-300/15 text-teal-200'"
-            >Preventive Maintenance</a
-          >
-          <div>
-            <section v-for="(items, group) in groups" :key="group" class="mt-5">
-              <h2
-                class="mb-1 flex justify-between text-xs font-semibold tracking-wide text-slate-400"
-              >
-                {{ group }}
-              </h2>
-              <ul class="text-slate-300">
-                <li v-for="(label, key) in items" :key="key">
-                  <a
-                    :href="`#${key}`"
-                    :aria-current="resourceModule === key ? 'page' : undefined"
-                    class="mt-1 block rounded-md px-3 py-2 font-medium hover:bg-slate-800"
-                    :class="
-                      resourceModule === key && 'bg-teal-300/15 text-teal-200'
-                    "
-                    >{{ label }}</a
-                  >
-                </li>
-              </ul>
-            </section>
-          </div>
-        </nav>
+        <AppNavigation :active="activePage" :collapsed="collapsed" />
+        <a
+          href="#settings"
+          class="text-nav-ink hover:bg-nav-hover mx-3 my-3 flex min-w-0 items-center gap-2 rounded-md p-2"
+          :class="collapsed && 'justify-center'"
+          :aria-label="
+            collapsed ? 'Account security for ' + profile.username : undefined
+          "
+        >
+          <UserAvatar :name="profile.username" />
+          <span v-if="!collapsed" class="min-w-0">
+            <strong class="block truncate text-xs">{{
+              profile.username
+            }}</strong>
+            <span class="text-muted text-[0.6875rem]">Account settings</span>
+          </span>
+        </a>
       </aside>
-      <main
-        id="main-content"
-        ref="main"
-        tabindex="-1"
-        class="min-w-0 flex-1 p-5 md:p-10 lg:p-14"
-      >
-        <TicketsView
-          v-if="showsTickets"
-          :route="ticketRoute"
-          :account-revision="accountRevision"
-        />
-        <TasksView
-          v-else-if="showsTasks"
-          :route="taskRoute"
-          :account-revision="accountRevision"
-        />
-        <ProjectsView
-          v-else-if="showsProjects"
-          :route="projectRoute"
-          :account-revision="accountRevision"
-        />
-        <CalendarView
-          v-else-if="showsCalendar"
-          :route="calendarRoute"
-          :account-revision="accountRevision"
-        />
-        <ServiceView
-          v-else-if="serviceModule"
-          :key="serviceModule"
-          :module="serviceModule"
-          :route="serviceRoute"
-          :account-revision="accountRevision"
-        />
-        <MaintenanceView
-          v-else-if="showsMaintenance"
-          :route="maintenanceRoute"
-          :account-revision="accountRevision"
-        />
-        <KnowledgeView
-          v-else-if="resourceModule === 'knowledge'"
-          :route="resourceRoute"
-        />
-        <ApplicationsView
-          v-else-if="resourceModule === 'applications'"
-          :route="resourceRoute"
-        />
-        <ReportsView v-else-if="resourceModule === 'reports'" />
-        <ActivityView
-          v-else-if="resourceModule === 'activity'"
-          :route="resourceRoute"
-          :admin="profile.role === 'admin'"
-        />
-        <SettingsView
-          v-else-if="resourceModule === 'settings'"
-          :username="profile.username"
-          :admin="profile.role === 'admin'"
-          :account-revision="accountRevision"
-        />
-        <OperationsView
-          v-else-if="showsDashboard || showsWorkspace"
-          :key="showsWorkspace ? 'workspace' : 'dashboard'"
-          :personal="showsWorkspace"
-        />
-        <div v-else class="mx-auto max-w-4xl">
-          <p class="text-muted text-xs font-semibold tracking-widest uppercase">
-            Foundation A / Local development
-          </p>
-          <h1 tabindex="-1" class="mt-3 text-3xl font-bold tracking-tight">
-            Development overview
-          </h1>
-          <section class="border-line bg-card mt-8 rounded-xl border shadow-sm">
-            <header
-              class="flex flex-wrap items-center justify-between gap-3 p-5"
+
+      <div class="min-w-0 flex-1">
+        <div
+          class="border-line bg-background flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-4 py-1 sm:px-6 xl:px-10"
+        >
+          <div class="flex items-center gap-2.5">
+            <UiButton
+              variant="ghost"
+              icon-only
+              class="lg:hidden"
+              aria-label="Open navigation"
+              aria-controls="mobile-navigation"
+              :aria-expanded="drawerOpen"
+              @click="openDrawer"
             >
-              <h2 class="text-lg font-semibold">Service checks</h2>
-              <button
-                class="rounded-md bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 disabled:opacity-60"
-                :disabled="checking"
-                @click="refresh"
-              >
-                {{ checking ? "Checking…" : "Check again" }}
-              </button>
-            </header>
-            <dl aria-live="polite">
-              <div
-                v-for="(passed, label) in {
-                  'API health': live,
-                  'Database readiness': ready,
-                }"
-                :key="label"
-                class="border-line flex flex-wrap items-center justify-between gap-2 border-t p-5 text-sm"
-              >
-                <dt>{{ label }}</dt>
-                <dd>
-                  <StatusBadge
-                    :variant="
-                      checking
-                        ? 'secondary'
-                        : passed
-                          ? 'success'
-                          : 'destructive'
-                    "
-                  >
-                    {{ checking ? "Checking…" : passed ? "Passed" : "Failed" }}
-                  </StatusBadge>
-                </dd>
-              </div>
-            </dl>
-          </section>
-          <p v-if="!checking && !live" class="text-muted mt-4 text-sm">
-            Check the local API before troubleshooting database readiness.
-          </p>
-          <p v-else-if="!checking && !ready" class="text-muted mt-4 text-sm">
-            Check the development database and local credentials, then retry.
-          </p>
+              <UiIcon name="menu" />
+            </UiButton>
+            <UiButton
+              variant="ghost"
+              icon-only
+              class="hidden lg:inline-flex"
+              :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+              :aria-expanded="!collapsed"
+              @click="toggleSidebar"
+            >
+              <UiIcon name="sidebar" />
+            </UiButton>
+            <span class="text-sm font-semibold lg:hidden">{{
+              navigationContext.label
+            }}</span>
+            <div
+              aria-label="Current workspace section"
+              class="hidden items-center gap-2 text-[0.8125rem] lg:flex"
+            >
+              <span class="text-muted">{{ navigationContext.group }}</span>
+              <UiIcon name="chevron" class="text-muted !size-3" />
+              <span class="font-semibold">{{ navigationContext.label }}</span>
+            </div>
+          </div>
+          <div
+            class="flex min-w-0 flex-wrap items-center justify-end gap-x-1 gap-y-1 text-sm"
+          >
+            <a
+              v-if="resourceModule !== 'settings'"
+              class="ui-button ui-button-ghost"
+              href="#settings"
+            >
+              <UiIcon name="settings" class="hidden sm:block" />
+              Account security
+            </a>
+            <UiButton variant="ghost" :disabled="busy" @click="signOut">
+              <UiIcon name="logout" class="hidden sm:block" />
+              Sign out
+            </UiButton>
+          </div>
         </div>
-        <KnowledgeBacklinks
-          v-if="knowledgeTarget"
-          :kind="knowledgeTarget.kind"
-          :id="knowledgeTarget.id"
-        />
-      </main>
+        <dialog
+          id="mobile-navigation"
+          ref="drawer"
+          aria-label="Navigation"
+          class="bg-nav text-nav-ink m-0 h-dvh max-h-dvh w-[min(18rem,calc(100%-2.5rem))] max-w-none overflow-hidden p-0 backdrop:bg-black/45"
+          @close="drawerOpen = false"
+          @click.self="closeDrawer"
+        >
+          <div class="flex h-full flex-col">
+            <div
+              class="border-nav-line flex items-center justify-between border-b px-3 py-2"
+            >
+              <ItomsBrand />
+              <UiButton
+                variant="ghost"
+                icon-only
+                autofocus
+                class="!text-nav-ink hover:!bg-nav-hover focus-visible:!outline-focus"
+                aria-label="Close navigation"
+                @click="closeDrawer"
+                ><UiIcon name="close"
+              /></UiButton>
+            </div>
+            <AppNavigation :active="activePage" @select="selectDrawerLink" />
+          </div>
+        </dialog>
+        <main
+          id="main-content"
+          ref="main"
+          tabindex="-1"
+          class="app-workspace min-w-0 px-4 py-6 sm:px-6 lg:px-8 xl:px-10 xl:py-9"
+        >
+          <TicketsView
+            v-if="showsTickets"
+            :route="ticketRoute"
+            :account-revision="accountRevision"
+          />
+          <TasksView
+            v-else-if="showsTasks"
+            :route="taskRoute"
+            :account-revision="accountRevision"
+          />
+          <ProjectsView
+            v-else-if="showsProjects"
+            :route="projectRoute"
+            :account-revision="accountRevision"
+          />
+          <CalendarView
+            v-else-if="showsCalendar"
+            :route="calendarRoute"
+            :account-revision="accountRevision"
+          />
+          <ServiceView
+            v-else-if="serviceModule"
+            :key="serviceModule"
+            :module="serviceModule"
+            :route="serviceRoute"
+            :account-revision="accountRevision"
+          />
+          <MaintenanceView
+            v-else-if="showsMaintenance"
+            :route="maintenanceRoute"
+            :account-revision="accountRevision"
+          />
+          <KnowledgeView
+            v-else-if="resourceModule === 'knowledge'"
+            :route="resourceRoute"
+          />
+          <ApplicationsView
+            v-else-if="resourceModule === 'applications'"
+            :route="resourceRoute"
+          />
+          <ReportsView v-else-if="resourceModule === 'reports'" />
+          <ActivityView
+            v-else-if="resourceModule === 'activity'"
+            :route="resourceRoute"
+            :admin="profile.role === 'admin'"
+          />
+          <SettingsView
+            v-else-if="resourceModule === 'settings'"
+            :username="profile.username"
+            :admin="profile.role === 'admin'"
+            :account-revision="accountRevision"
+          />
+          <OperationsView
+            v-else-if="showsDashboard || showsWorkspace"
+            :key="showsWorkspace ? 'workspace' : 'dashboard'"
+            :personal="showsWorkspace"
+          />
+          <div v-else class="mx-auto max-w-4xl">
+            <p
+              class="text-muted text-xs font-semibold tracking-widest uppercase"
+            >
+              Foundation A / Local development
+            </p>
+            <h1 tabindex="-1" class="mt-3 text-3xl font-bold tracking-tight">
+              Development overview
+            </h1>
+            <section
+              class="border-line bg-card mt-8 rounded-xl border shadow-sm"
+            >
+              <header
+                class="flex flex-wrap items-center justify-between gap-3 p-5"
+              >
+                <h2 class="text-lg font-semibold">Service checks</h2>
+                <button
+                  class="ui-button ui-button-primary"
+                  :disabled="checking"
+                  @click="refresh"
+                >
+                  {{ checking ? "Checking…" : "Check again" }}
+                </button>
+              </header>
+              <dl aria-live="polite">
+                <div
+                  v-for="(passed, label) in {
+                    'API health': live,
+                    'Database readiness': ready,
+                  }"
+                  :key="label"
+                  class="border-line flex flex-wrap items-center justify-between gap-2 border-t p-5 text-sm"
+                >
+                  <dt>{{ label }}</dt>
+                  <dd>
+                    <StatusBadge
+                      :variant="
+                        checking
+                          ? 'secondary'
+                          : passed
+                            ? 'success'
+                            : 'destructive'
+                      "
+                    >
+                      {{
+                        checking ? "Checking…" : passed ? "Passed" : "Failed"
+                      }}
+                    </StatusBadge>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <p v-if="!checking && !live" class="text-muted mt-4 text-sm">
+              Check the local API before troubleshooting database readiness.
+            </p>
+            <p v-else-if="!checking && !ready" class="text-muted mt-4 text-sm">
+              Check the development database and local credentials, then retry.
+            </p>
+          </div>
+          <KnowledgeBacklinks
+            v-if="knowledgeTarget"
+            :kind="knowledgeTarget.kind"
+            :id="knowledgeTarget.id"
+          />
+        </main>
+      </div>
     </div>
   </AuthGate>
 </template>

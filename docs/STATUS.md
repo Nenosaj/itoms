@@ -1,5 +1,47 @@
 # Project status
 
+## Direction C visual and technical acceptance
+
+Applied the approved Direction C shell and shared light and dark theme across all 16 modules and the account interfaces. Operational queues use the shared controls and semantic state styles. Tickets offer a read-only split inspector and a full editable record. Dashboard and Reports chart existing data with readable alternatives. Projects and maintenance show scoped progress, and the Risk assessment shows the accepted likelihood-impact classifications. The frontend uses native dialog and chart primitives and adds no runtime dependency.
+
+Isolated Chrome covered all module routes in both themes, responsive reflow, ticket preview and focus return, synthetic MFA and recovery, account administration and PDF, DOCX, XLSX and CSV downloads. The data model and API contracts remain on the accepted baseline. Inter is bundled under the SIL Open Font License 1.1. The package manifests and lockfiles are unchanged.
+
+Formatting, lint, type checking, the frontend production build, seven frontend unit tests, fourteen mocked browser scenarios and ten live checks passed. The original Rust browser wrapper passed with the existing Windows GNU toolchain and a disposable PostgreSQL database. It verified persisted lifecycle history, audit attribution and distinct contribution counts. Direction C is visually and technically accepted and approved for publication. Production deployment remains deferred.
+
+## Unified UI/UX direction, 2026-12-22
+
+Prepared Direction C in the isolated design prototype. It combines persistent navigation and a compact service queue with analytical dashboards and full-page records. The navigation includes all 16 modules. The prototype demonstrates Dashboard, My Workspace, Tickets queue and split inspector, full-page ticket detail, Projects, and Reports & Analytics in both themes.
+
+The prototype was approved as the implementation baseline. Deployment remains deferred.
+
+## UI/UX visual direction comparison, 2026-12-22
+
+The research-driven pilots were declined for visual rollout. Two isolated synthetic-data prototypes are available for review. Service Desk uses persistent navigation and a wide-screen ticket inspector alongside the queue. Operations Brief uses horizontal navigation, an analysis-led overview and full-page records. Both demonstrate Dashboard, Tickets queue and detail in light and dark themes. Browser checks covered desktop, tablet and mobile layouts and representative prototype interactions.
+
+The application and dependency manifests were unchanged for this comparison. Selection of a visual direction and validation of component and chart adoption precede application implementation. Deployment remains deferred.
+
+## Research-driven UI/UX pilots, 2026-12-22
+
+Prepared a new visual direction for the application shell, Dashboard, My Workspace, Tickets queue and detail, Projects, and Reports & Analytics. The pilots distinguish team triage, personal priorities, project progress and historical analysis. Visualizations use existing ticket counts, project task completion and report series. Reports retain the data table and accepted export workflow.
+
+Frontend formatting, lint, type checking, production build, seven unit tests and seven Ticket browser regressions passed. Targeted checks in isolated Chrome covered desktop, tablet and mobile in both themes, keyboard navigation and focus, filter restoration, project progress, chart data alternatives and CSV download. The pilots await visual approval. The remaining modules and authentication interfaces will be redesigned after that decision. TrueNAS SCALE deployment remains deferred.
+
+## UI/UX Phase 1 visual revision, 2026-12-22
+
+Revised the application shell and the Tickets queue, ticket detail and Reports pilots after visual review. The shell has a distinct ITOMS mark, grouped navigation and workspace context. Tickets has a compact filter toolbar, a column-based queue, and a detail layout that places activity beside record properties. Reports separates configuration from the applied report and exports. Application behavior and backend contracts remain on the accepted baseline.
+
+Focused Chrome verification covered light and dark themes at desktop, tablet and mobile sizes, keyboard navigation, filter apply and clear, ticket activity, report drilldown restoration, report table scrolling and CSV download. Frontend checks and seven Ticket browser regressions passed. The revised pilots await visual approval before further rollout.
+
+## UI/UX overhaul Phase 1, 2026-12-22
+
+Implemented the shared semantic light and dark theme, self-hosted Inter, the persistent collapsible navigation and keyboard-operable mobile drawer, and the Tickets and Reports pilots. Reused native controls, status badges, a shared page header and pager, and a keyboard-scrollable semantic report table. Application contracts, migrations and backend behavior remain on the accepted baseline.
+
+Frontend formatting, lint, type checking, production build, seven frontend unit tests and seven Ticket browser regressions passed. Isolated live Chrome checks covered 375, 768 and 1440 px in both themes, drawer focus, sidebar persistence, Ticket filtering and creation, report drilldown and filter restoration, CSV download, and sign-out. Phase 1 awaits visual approval before rollout to the remaining modules.
+
+## UI/UX overhaul preparation, 2026-12-21
+
+Reviewed the accepted frontend's design tokens, navigation, shared components, workflow layouts, theming, responsive patterns and accessibility. Proposed a semantic theme and a staged redesign of shared controls and layouts. The frontend is unchanged. Implementation awaits approval of the visual direction and must preserve accepted application behavior and contracts.
+
 ## Restricted internal evaluation preparation, 2026-12-21
 
 The evaluation scope now uses a fresh database and two authorized clients. Backup integration, automated schedules, retention, alerts, off-host restoration, host restart and recovery verification, and RPO/RTO measurements are deferred to operational readiness. The accepted backup and portable Compose tooling remains available. Routine operational data is outside the evaluation scope.

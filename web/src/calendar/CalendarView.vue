@@ -284,7 +284,7 @@ onUnmounted(() => {
     </header>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div role="group" aria-label="Calendar view" class="flex flex-wrap gap-2">
+      <div role="group" aria-label="Calendar view" class="segmented-control">
         <button
           v-for="item in views"
           :key="item"
@@ -328,7 +328,7 @@ onUnmounted(() => {
     </div>
 
     <div
-      class="task-panel tasks grid gap-4 sm:grid-cols-3"
+      class="context-toolbar tasks grid gap-4 sm:grid-cols-3"
       role="group"
       aria-label="Calendar filters"
     >
@@ -468,13 +468,13 @@ onUnmounted(() => {
           ref="monthGrid"
           role="group"
           aria-label="Choose a date. Use the arrow keys to move between days."
-          class="grid grid-cols-7 gap-1 sm:gap-2"
+          class="border-line bg-line grid grid-cols-7 gap-px overflow-hidden rounded-lg border"
         >
           <span
             v-for="weekday in weekdays"
             :key="weekday"
             aria-hidden="true"
-            class="text-muted text-center text-xs font-medium"
+            class="text-muted bg-subtle py-2 text-center text-xs font-medium"
             >{{ weekday }}</span
           >
           <button
@@ -487,11 +487,12 @@ onUnmounted(() => {
             :aria-current="date === today ? 'date' : undefined"
             :aria-pressed="date === anchor"
             :aria-label="`${formatDay(date)}${date === today ? ', today' : ''}${grouped.has(date) ? `, ${grouped.get(date)?.length} ${cursor ? 'loaded ' : ''}${grouped.get(date)?.length === 1 ? 'entry' : 'entries'}` : ''}`"
-            class="border-line bg-card hover:bg-background flex min-h-11 min-w-0 flex-col items-center justify-center rounded-md border text-xs sm:min-h-14 sm:text-sm"
+            class="bg-card hover:bg-subtle flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 text-xs focus-visible:outline-offset-[-2px] sm:min-h-16 sm:text-sm"
             :class="[
               date.slice(0, 7) !== anchor.slice(0, 7) && 'text-muted',
               date === today && 'font-bold underline underline-offset-2',
-              date === anchor && 'ring-2 ring-teal-600 ring-inset',
+              date === anchor &&
+                'bg-selected text-accent ring-accent ring-2 ring-inset',
             ]"
             @keydown="moveDay($event, date)"
             @focus="focusedDate = date"
@@ -507,7 +508,7 @@ onUnmounted(() => {
           </button>
         </div>
         <section
-          class="task-panel mt-4"
+          class="workspace-section mt-5"
           aria-labelledby="calendar-selected-day"
         >
           <h3 id="calendar-selected-day" class="mb-3 font-semibold">
