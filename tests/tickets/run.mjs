@@ -8,11 +8,11 @@ const args = process.argv.slice(2);
 const suite = args.find((arg) => !arg.startsWith("--")) ?? "all";
 const coverage = args.includes("--coverage");
 if (
-  !["all", "rust", "browser", "ui"].includes(suite) ||
+  !["all", "rust", "browser", "ui", "opt-in"].includes(suite) ||
   args.some((arg) => arg !== suite && arg !== "--coverage")
 ) {
   throw new Error(
-    "Usage: node tests/tickets/run.mjs [all|rust|browser|ui] [--coverage]",
+    "Usage: node tests/tickets/run.mjs [all|rust|browser|ui|opt-in] [--coverage]",
   );
 }
 const compose = [
@@ -120,12 +120,12 @@ try {
       check("npm", ["--prefix", "web", "test"]);
     }
   }
-  if (suite === "all" || suite === "rust") {
+  if (suite === "all" || suite === "rust" || suite === "opt-in") {
     check("cargo", [
       "test",
       "--locked",
       "--",
-      "--include-ignored",
+      suite === "opt-in" ? "--ignored" : "--include-ignored",
       "--skip",
       "ticket_browser_live",
       "--test-threads=1",
@@ -147,7 +147,7 @@ try {
       },
     );
   }
-  if (suite === "all" || suite === "browser") {
+  if (suite === "all" || suite === "browser" || suite === "opt-in") {
     check(
       "cargo",
       [

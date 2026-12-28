@@ -16,8 +16,9 @@ if ! "$work/trivy" fs --scanners secret --format json --output "$work/secrets.js
   exit 1
 fi
 build_args=()
-if [[ "$1" == snipe-it ]]; then build_args+=(--build-arg "TMG_SOURCE_COMMIT=$GITHUB_SHA"); fi
-docker build --platform linux/amd64 --tag tmg-candidate:ci --label "org.opencontainers.image.revision=$GITHUB_SHA" "${build_args[@]}" .
+revision=$(git rev-parse HEAD)
+if [[ "$1" == snipe-it ]]; then build_args+=(--build-arg "TMG_SOURCE_COMMIT=$revision"); fi
+docker build --platform linux/amd64 --tag tmg-candidate:ci --label "org.opencontainers.image.revision=$revision" "${build_args[@]}" .
 test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' tmg-candidate:ci)" = linux/amd64
 bash .github/tmg/smoke.sh "$1"
 scan_failed=0
