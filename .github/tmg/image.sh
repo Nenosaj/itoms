@@ -18,9 +18,10 @@ fi
 build_args=()
 if [[ "$1" == snipe-it ]]; then build_args+=(--build-arg "TMG_SOURCE_COMMIT=$GITHUB_SHA"); fi
 docker build --platform linux/amd64 --tag tmg-candidate:ci --label "org.opencontainers.image.revision=$GITHUB_SHA" "${build_args[@]}" .
+test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' tmg-candidate:ci)" = linux/amd64
 bash .github/tmg/smoke.sh "$1"
 scan_failed=0
-"$work/trivy" fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$work/source" || scan_failed=1
+"$work/trivy" fs --scanners vuln --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 "$work/source" || scan_failed=1
 if ! "$work/trivy" image --scanners vuln,secret --severity HIGH,CRITICAL --format json \
    --output "$work/image.json" --exit-code 1 tmg-candidate:ci; then
   if test -s "$work/image.json"; then

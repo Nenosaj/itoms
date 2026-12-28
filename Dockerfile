@@ -6,18 +6,22 @@ COPY web/ ./
 RUN npm run build
 
 FROM rust:1.100.1-trixie@sha256:197e079cca950a0a98a9f397bc58ba4a2f5880904437a92cd43c02bf42245401 AS backend
+RUN apt-get update -o APT::Update::Error-Mode=any \
+    && apt-get install -y --no-install-recommends musl-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add x86_64-unknown-linux-musl
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/build/target \
-    cargo build --locked --release --jobs 3 && install -m 0555 target/release/itoms /itoms
+    cargo build --locked --release --target x86_64-unknown-linux-musl --jobs 3 \
+    && install -m 0555 target/x86_64-unknown-linux-musl/release/itoms /itoms \
+    && readelf -l /itoms > /tmp/itoms-program-headers \
+    && ! grep -q INTERP /tmp/itoms-program-headers
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
-RUN apt-get update -o APT::Update::Error-Mode=any \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        libc-bin libc6 libssl3t64 libzstd1 login.defs openssl-provider-legacy passwd \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runtime
 WORKDIR /opt/itoms
 COPY --from=backend /itoms /usr/local/bin/itoms
 COPY --from=frontend /build/web/dist/ web/
