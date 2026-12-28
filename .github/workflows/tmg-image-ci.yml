@@ -1,0 +1,22 @@
+name: TMG container CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: tmg-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test Rust and the web frontend
+        run: bash .github/tmg/check.sh itoms
+      - name: Build and scan the Linux AMD64 production image
+        run: bash .github/tmg/image.sh itoms
